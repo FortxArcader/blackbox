@@ -11,8 +11,8 @@ android {
         applicationId = "com.kavachcircle.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0-hackrush"
+        versionCode = 2
+        versionName = "1.1"
     }
 
     signingConfigs {
@@ -24,6 +24,20 @@ android {
             keyAlias = "kavach"
             keyPassword = "kavachdemo"
         }
+        create("release") {
+            val envStore = System.getenv("SIGNING_STORE_FILE")
+            if (!envStore.isNullOrBlank() && file(envStore).exists()) {
+                storeFile = file(envStore)
+                storePassword = System.getenv("SIGNING_STORE_PASSWORD")
+                keyAlias = System.getenv("SIGNING_KEY_ALIAS")
+                keyPassword = System.getenv("SIGNING_KEY_PASSWORD")
+            } else {
+                storeFile = file("kavach-demo.keystore")
+                storePassword = "kavachdemo"
+                keyAlias = "kavach"
+                keyPassword = "kavachdemo"
+            }
+        }
     }
 
     buildTypes {
@@ -32,8 +46,9 @@ android {
         }
         getByName("release") {
             isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 

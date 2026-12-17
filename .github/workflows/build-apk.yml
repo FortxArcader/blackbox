@@ -24,11 +24,11 @@ jobs:
           gradle-version: "8.9"
 
       - name: Build the APK
-        run: gradle assembleDebug --no-daemon --stacktrace
+        run: gradle assembleRelease --no-daemon --stacktrace
 
       - name: Name the APK
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk SPD.apk
+          cp app/build/outputs/apk/release/app-release.apk SPD.apk
           cp SPD.apk KavachCircle.apk
 
       - uses: actions/upload-artifact@v4
