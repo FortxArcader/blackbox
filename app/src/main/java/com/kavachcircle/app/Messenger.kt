@@ -12,7 +12,7 @@ import android.util.Log
  */
 object Messenger {
     const val PREFIX = "S.P.D"
-    const val APK_LINK = "https://github.com/Saad07Knight/Kavach-Circle/releases/latest/download/SPD.apk"
+    const val APK_LINK = "https://github.com/FortxArcader/blackbox/releases/latest/download/SPD.apk"
 
     @Suppress("DEPRECATION")
     fun sms(c: Context, to: String, text: String) {

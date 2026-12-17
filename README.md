@@ -26,14 +26,14 @@ Backups: `backup-v3` is the version before the rename to S.P.D; `backup-v1` is t
 This workspace couldn't build the APK itself, so GitHub builds it for you in the cloud.
 
 1. Sign in at **github.com** (create a free account if needed).
-2. Click **+ › New repository**. Name it `kavach-circle`, make it **Public**, and click **Create repository**.
+2. Click **+ › New repository**. Name it `blackbox`, make it **Public**, and click **Create repository**.
 3. On the new repo page, click **uploading an existing file**. Unzip this project on your laptop and drag **everything inside the `kavach-android` folder** into the page. Then click **Commit changes**.
    - **Check that the `.github` folder was uploaded.** Mac and Windows hide folders that start with a dot, so they often get skipped. If yours is missing: click **Add file › Create new file**, type `.github/workflows/build-apk.yml` as the name, paste in the contents of that file from the zip, and commit.
 4. Open the **Actions** tab. A run called **Build S.P.D APK** starts by itself. Wait about 5 minutes for the green tick.
 5. Your permanent download link is:
 
    ```
-   https://github.com/YOUR-USERNAME/kavach-circle/releases/latest/download/SPD.apk
+   https://github.com/FortxArcader/blackbox/releases/latest/download/SPD.apk
    ```
 
    Open it on both phones. Every new commit rebuilds the app at the same link.
