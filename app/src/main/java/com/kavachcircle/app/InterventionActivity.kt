@@ -1,27 +1,31 @@
 package com.kavachcircle.app
 
 import android.Manifest
+import android.animation.Animator
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.view.Gravity
+import android.view.View
 import android.view.WindowManager
-import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.card.MaterialCardView
 
 /**
- * The pause screen. It opens on top of Paytm / Google Pay / PhonePe when a payment app is opened
- * during a long call. It is a full screen of its own rather than a floating overlay, because many
- * UPI apps hide floating overlays to stop overlay attacks.
+ * Full-screen pause warning shown when a payment app or screen-share/remote-control tool is active
+ * during a call. Uses FLAG_SECURE so the caller cannot see this warning during screen sharing.
  */
 class InterventionActivity : AppCompatActivity() {
 
@@ -33,27 +37,45 @@ class InterventionActivity : AppCompatActivity() {
                 .putExtra("app", app)
                 .putExtra("kind", kind)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            // "Display over other apps" also lets us open this screen from the background.
             if (Settings.canDrawOverlays(c)) {
+                val urgent = kind != 0
+                val title = when (kind) {
+                    2 -> "Screen sharing is on"
+                    1 -> "$app opened during call"
+                    else -> "Pause before you pay"
+                }
+                val sub = when (kind) {
+                    2 -> "Caller can see OTPs in $app. Tap to stop."
+                    1 -> "Remote-control app active. Tap to protect phone."
+                    else -> "Long call + $app. Verify before paying."
+                }
+                OverlayBanner.show(c, title, sub, urgent, i)
                 try {
                     c.startActivity(i)
                     return
-                } catch (e: Exception) { }
+                } catch (_: Exception) {
+                    // Overlay banner is already visible above the current app.
+                    return
+                }
             }
-            Notify.fullScreen(c, i, if (kind != 0) "Stop. Do not share your screen" else "Pause before you pay",
-                "You are on a call and opened $app. Tap to read this first.")
+            Notify.fullScreen(
+                c, i,
+                if (kind != 0) "Stop. Do not share your screen" else "Pause before you pay",
+                "You are on a call and opened $app. Tap to read this first."
+            )
         }
     }
 
     private val handler = Handler(Looper.getMainLooper())
     private var openedAt = 0L
-    private lateinit var status: TextView
-    private lateinit var continueBtn: Button
-    private lateinit var askBtn: Button
+    private lateinit var statusCard: MaterialCardView
+    private lateinit var statusText: TextView
+    private lateinit var continueBtn: MaterialButton
+    private lateinit var askBtn: MaterialButton
     private var app = "a payment app"
     private var remote = false
     private var kind = 0
-    private var pulse: android.animation.Animator? = null
+    private var haloAnim: Animator? = null
 
     private val refresh = object : Runnable {
         override fun run() {
@@ -65,52 +87,127 @@ class InterventionActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+        Ui.applySystemBars(this)
         app = intent.getStringExtra("app") ?: app
         kind = intent.getIntExtra("kind", 0)
         remote = kind != 0
         openedAt = System.currentTimeMillis()
 
+        val accent = if (remote) Ui.red(this) else Ui.amber(this)
+        val accentSoft = if (remote) Ui.redSoft(this) else Ui.amberSoft(this)
+
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(Ui.dp(this@InterventionActivity, 22), Ui.dp(this@InterventionActivity, 36), Ui.dp(this@InterventionActivity, 22), Ui.dp(this@InterventionActivity, 28))
-        }
-        val badge = Ui.ring(this, if (remote) Ui.RED else Ui.AMBER, 76)
-        root.addView(badge)
-        pulse = Ui.pulse(badge)
-        root.addView(Ui.tag(this, "S.P.D"))
-        if (kind == 2) {
-            root.addView(Ui.title(this, "Stop sharing your screen", Ui.RED))
-            root.addView(Ui.text(this,
-                "Your screen is being shared in $app while you are on a call.\n\n" +
-                    "The caller can see everything on your phone, including your bank apps, passwords and OTPs. " +
-                    "No bank or police officer needs to see your screen. Stop sharing now. " +
-                    "The caller cannot see this warning, and your family has been told.", 16f))
-        } else if (remote) {
-            root.addView(Ui.title(this, "Stop. Do not share your screen", Ui.RED))
-            root.addView(Ui.text(this,
-                "You are on a call and just opened $app.\n\n" +
-                    "$app lets another person see and control your phone, including your bank apps and OTPs. " +
-                    "No bank, police officer or company will ever ask you to install it on a call. Your family has been told.", 16f))
-        } else {
-            root.addView(Ui.title(this, "Pause before you pay", Ui.AMBER))
-            root.addView(Ui.text(this,
-                "You have been on a call for ${Engine.minutes().toInt()} minutes and just opened $app.\n\n" +
-                    "Real CBI, police, customs or RBI officers never ask you to pay, move money or \"verify\" your savings on a call. " +
-                    "There is no such thing as a digital arrest.", 16f))
+            setPadding(
+                Ui.dp(this@InterventionActivity, 20),
+                Ui.dp(this@InterventionActivity, 32),
+                Ui.dp(this@InterventionActivity, 20),
+                Ui.dp(this@InterventionActivity, 28)
+            )
         }
 
-        status = Ui.text(this, "", 14f, Ui.CYAN, true)
-        root.addView(status)
+        // Calm hero card
+        val (hero, hi) = Ui.card(this, fill = accentSoft, stroke = accent, padH = 20, padV = 22, top = 0)
+        val (orb, halo) = Ui.statusOrb(
+            this,
+            if (remote) R.drawable.ic_warning else R.drawable.ic_shield_nav,
+            accent,
+            Ui.surface(this),
+            76
+        )
+        haloAnim = Ui.gentleHalo(halo)
+        hi.addView(orb)
+        hi.addView(Ui.space(this, 14))
+        hi.addView(
+            Ui.statusPill(
+                this,
+                when (kind) {
+                    2 -> "Screen share detected"
+                    1 -> "Remote-control app detected"
+                    else -> "Pause & check first"
+                },
+                accent,
+                Ui.surface(this)
+            )
+        )
 
-        root.addView(Ui.button(this, "Call my family now", Ui.RED, Ui.DARK) { callFamily() })
-        askBtn = Ui.button(this, "Ask my family to approve this payment", Ui.CYAN, Ui.DARK) { askApproval() }
+        when (kind) {
+            2 -> {
+                hi.addView(Ui.headline(this, "Stop sharing your screen", accent, top = 12))
+                hi.addView(
+                    Ui.text(
+                        this,
+                        "Your screen is being shared in $app while you are on a call.\n\n" +
+                            "The caller can see your bank apps, passwords and OTPs. No bank or police officer needs to see your screen. Stop sharing now — your family has been told.",
+                        15.5f, Ui.ink(this), top = 8
+                    )
+                )
+            }
+            1 -> {
+                hi.addView(Ui.headline(this, "Do not share your screen", accent, top = 12))
+                hi.addView(
+                    Ui.text(
+                        this,
+                        "You opened $app during a call.\n\n" +
+                            "This app lets someone else see and control your phone. No bank, police officer or company will ever ask for this on a call. Your family has been told.",
+                        15.5f, Ui.ink(this), top = 8
+                    )
+                )
+            }
+            else -> {
+                hi.addView(Ui.headline(this, "Pause before you pay", accent, top = 12))
+                hi.addView(
+                    Ui.text(
+                        this,
+                        "You have been on a call for ${Engine.minutes().toInt()} minutes and just opened $app.\n\n" +
+                            "Real CBI, police, customs or RBI officers never ask you to move money or \"verify\" savings on a call.",
+                        15.5f, Ui.ink(this), top = 8
+                    )
+                )
+            }
+        }
+        root.addView(hero)
+
+        val (sc, si) = Ui.card(this, fill = Ui.primarySoft(this), stroke = Ui.primary(this), top = 12)
+        statusCard = sc
+        statusText = Ui.text(this, "", 14.5f, Ui.ink(this), medium = true)
+        si.addView(statusText)
+        sc.visibility = View.GONE
+        root.addView(sc)
+
+        root.addView(
+            Ui.primaryButton(
+                this, "Call my family now",
+                fill = Ui.red(this), fg = Ui.onRed(this),
+                iconRes = R.drawable.ic_phone, top = 18
+            ) { callFamily() }
+        )
+
+        askBtn = Ui.primaryButton(
+            this, "Ask family to approve (SMS)",
+            fill = Ui.primary(this), fg = Ui.onPrimary(this),
+            iconRes = R.drawable.ic_msg, top = 10
+        ) { askApproval() }
         if (!remote) root.addView(askBtn)
-        continueBtn = Ui.button(this, "Continue without approval") { continueAnyway() }
-        root.addView(continueBtn)
-        root.addView(Ui.button(this, "Go to home screen") { goHome() })
-        root.addView(Ui.text(this, "This screen is hidden from screen sharing, so the caller cannot see it.", 12f, Ui.MUTED))
 
-        setContentView(ScrollView(this).apply { setBackgroundColor(Ui.BG); addView(root) })
+        continueBtn = Ui.outlinedButton(this, "Continue without approval", top = 10) { continueAnyway() }
+        root.addView(continueBtn)
+
+        root.addView(Ui.textButton(this, "Go back to home screen", fg = Ui.muted(this), top = 6) { goHome() })
+        root.addView(
+            Ui.text(
+                this,
+                "Hidden from screen sharing so the caller cannot see this warning.",
+                12.5f, Ui.muted(this), top = 10
+            ).apply { gravity = Gravity.CENTER_HORIZONTAL }
+        )
+
+        setContentView(ScrollView(this).apply {
+            setBackgroundColor(Ui.bg(this@InterventionActivity))
+            isVerticalScrollBarEnabled = false
+            addView(root)
+        })
+        Ui.slideFadeIn(hero, 0)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() { goHome() }
@@ -119,7 +216,6 @@ class InterventionActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        // A different warning (payment vs screen-sharing) replaces the one on screen.
         if (intent.getIntExtra("kind", 0) != kind) {
             setIntent(intent)
             recreate()
@@ -127,13 +223,14 @@ class InterventionActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        pulse?.cancel()
+        haloAnim?.cancel()
         super.onDestroy()
     }
 
     override fun onResume() {
         super.onResume()
         visible = true
+        OverlayBanner.hide()
         handler.post(refresh)
     }
 
@@ -149,33 +246,51 @@ class InterventionActivity : AppCompatActivity() {
         val by = Prefs.approverName(this).ifBlank { "Your family" }
         when (if (remote) Engine.APPROVAL_NONE else Prefs.approvalState(this)) {
             Engine.APPROVAL_WAITING -> {
-                status.text = "Waiting for your family to reply YES or NO by SMS…"
-                status.setTextColor(Ui.CYAN)
+                statusCard.visibility = View.VISIBLE
+                statusCard.setCardBackgroundColor(Ui.primarySoft(this))
+                statusCard.strokeColor = Ui.primary(this)
+                statusText.text = "Waiting for your family to reply YES or NO by SMS…"
+                statusText.setTextColor(Ui.primary(this))
                 askBtn.isEnabled = false
+                askBtn.alpha = 0.55f
             }
             Engine.APPROVAL_YES -> {
-                status.text = "$by replied YES. You can continue to the payment."
-                status.setTextColor(Ui.GREEN)
+                statusCard.visibility = View.VISIBLE
+                statusCard.setCardBackgroundColor(Ui.safeSoft(this))
+                statusCard.strokeColor = Ui.safe(this)
+                statusText.text = "$by replied YES. You can continue to the payment."
+                statusText.setTextColor(Ui.safe(this))
                 continueBtn.text = "Continue to payment"
                 continueBtn.isEnabled = true
+                continueBtn.setTextColor(Ui.safe(this))
+                continueBtn.strokeColor = ColorStateList.valueOf(Ui.safe(this))
                 askBtn.isEnabled = false
+                askBtn.alpha = 0.55f
                 return
             }
             Engine.APPROVAL_NO -> {
-                status.text = "$by replied NO. Do not pay. Hang up the call."
-                status.setTextColor(Ui.RED)
+                statusCard.visibility = View.VISIBLE
+                statusCard.setCardBackgroundColor(Ui.redSoft(this))
+                statusCard.strokeColor = Ui.red(this)
+                statusText.text = "$by replied NO. Do not pay — hang up the call."
+                statusText.setTextColor(Ui.red(this))
                 continueBtn.isEnabled = false
-                continueBtn.text = "Payment blocked by your family"
+                continueBtn.text = "Payment blocked by family"
                 askBtn.isEnabled = false
+                askBtn.alpha = 0.55f
                 return
             }
-            else -> status.text = ""
+            else -> {
+                statusCard.visibility = View.GONE
+            }
         }
         if (left > 0) {
             continueBtn.isEnabled = false
-            continueBtn.text = "Continue without approval (in ${left}s)"
+            continueBtn.alpha = 0.6f
+            continueBtn.text = "Continue without approval (${left}s)"
         } else {
             continueBtn.isEnabled = true
+            continueBtn.alpha = 1f
             continueBtn.text = "Continue without approval"
         }
     }
@@ -185,13 +300,16 @@ class InterventionActivity : AppCompatActivity() {
         val g = Prefs.activeGuardians(this).firstOrNull() ?: return
         val canCall = ContextCompat.checkSelfPermission(this, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
         val i = Intent(if (canCall) Intent.ACTION_CALL else Intent.ACTION_DIAL, Uri.parse("tel:${g.phone}"))
-        try { startActivity(i) } catch (e: Exception) { }
+        try { startActivity(i) } catch (_: Exception) { }
     }
 
     private fun askApproval() {
         if (Prefs.activeGuardians(this).isEmpty()) {
-            status.text = "Add a guardian in S.P.D first."
-            status.setTextColor(Ui.RED)
+            statusCard.visibility = View.VISIBLE
+            statusCard.setCardBackgroundColor(Ui.redSoft(this))
+            statusCard.strokeColor = Ui.red(this)
+            statusText.text = "Add a family guardian in S.P.D first."
+            statusText.setTextColor(Ui.red(this))
             return
         }
         val code = Crypto.approvalCode()
@@ -210,10 +328,12 @@ class InterventionActivity : AppCompatActivity() {
             Engine.pauseCleared = true
             Prefs.clearApproval(this)
         }
+        OverlayBanner.hide()
         finish()
     }
 
     private fun goHome() {
+        OverlayBanner.hide()
         startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         finish()
     }

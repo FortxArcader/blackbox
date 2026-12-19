@@ -118,6 +118,7 @@ class MonitorService : Service() {
 
     override fun onDestroy() {
         handler.removeCallbacks(loop)
+        OverlayBanner.hide()
         super.onDestroy()
     }
 

@@ -1,11 +1,24 @@
 <resources>
-    <style name="Theme.Kavach" parent="Theme.AppCompat.NoActionBar">
-        <item name="colorPrimary">@color/cyan</item>
-        <item name="colorPrimaryDark">@color/bg</item>
-        <item name="colorAccent">@color/amber</item>
-        <item name="android:windowBackground">@color/bg</item>
-        <item name="android:statusBarColor">@color/bg</item>
-        <item name="android:navigationBarColor">@color/bg</item>
-        <item name="android:textColorPrimary">@color/ink</item>
+    <style name="Theme.Kavach" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/spd_primary</item>
+        <item name="colorOnPrimary">@color/spd_on_primary</item>
+        <item name="colorPrimaryContainer">@color/spd_primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/spd_primary</item>
+        <item name="colorSecondary">@color/spd_safe</item>
+        <item name="colorOnSecondary">@color/spd_on_safe</item>
+        <item name="colorSecondaryContainer">@color/spd_safe_container</item>
+        <item name="colorSurface">@color/spd_surface</item>
+        <item name="colorSurfaceVariant">@color/spd_surface_variant</item>
+        <item name="colorOnSurface">@color/spd_ink</item>
+        <item name="colorOnSurfaceVariant">@color/spd_muted</item>
+        <item name="colorOutline">@color/spd_outline</item>
+        <item name="colorOutlineVariant">@color/spd_outline</item>
+        <item name="colorError">@color/spd_red</item>
+        <item name="colorOnError">@color/spd_on_red</item>
+        <item name="android:windowBackground">@color/spd_bg</item>
+        <item name="android:statusBarColor">@color/spd_bg</item>
+        <item name="android:navigationBarColor">@color/spd_surface</item>
+        <item name="android:textColorPrimary">@color/spd_ink</item>
+        <item name="android:textColorSecondary">@color/spd_muted</item>
     </style>
 </resources>

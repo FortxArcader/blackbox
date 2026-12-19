@@ -108,6 +108,7 @@ object Engine {
         } else if (callStart != 0L && now - lastInCall > 20_000) {
             callStart = 0L
             resetCall()
+            OverlayBanner.hide()
         }
 
         val fg = foreground(c)

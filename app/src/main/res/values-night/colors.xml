@@ -1,0 +1,33 @@
+<resources>
+    <!-- Neutral surfaces (calm soft dark mode, not harsh black) -->
+    <color name="spd_bg">#10151B</color>
+    <color name="spd_surface">#19212A</color>
+    <color name="spd_surface_variant">#222C38</color>
+    <color name="spd_outline">#2D3947</color>
+    <color name="spd_ink">#ECF1F6</color>
+    <color name="spd_muted">#9AA8B8</color>
+
+    <!-- Primary brand -->
+    <color name="spd_primary">#7CB4FF</color>
+    <color name="spd_on_primary">#0B2545</color>
+    <color name="spd_primary_container">#1C3352</color>
+
+    <!-- Semantic status colors -->
+    <color name="spd_safe">#58CFA4</color>
+    <color name="spd_on_safe">#072E20</color>
+    <color name="spd_safe_container">#133328</color>
+
+    <color name="spd_amber">#F4BA58</color>
+    <color name="spd_on_amber">#3A2300</color>
+    <color name="spd_amber_container">#3A2A12</color>
+
+    <color name="spd_red">#F28080</color>
+    <color name="spd_on_red">#410D0D</color>
+    <color name="spd_red_container">#3D1B1B</color>
+
+    <color name="bg">@color/spd_bg</color>
+    <color name="panel">@color/spd_surface</color>
+    <color name="cyan">@color/spd_primary</color>
+    <color name="amber">@color/spd_amber</color>
+    <color name="ink">@color/spd_ink</color>
+</resources>
