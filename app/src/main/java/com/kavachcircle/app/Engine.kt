@@ -57,6 +57,7 @@ object Engine {
     @Volatile var remoteDuringCall = false
     @Volatile var remoteCleared = false
     @Volatile var shareDuringCall = false
+    @Volatile var demoCallActive = false
     @Volatile var lastApp = ""
     @Volatile private var lastFg = ""
 
@@ -98,7 +99,7 @@ object Engine {
     fun tick(c: Context) {
         if (Prefs.role(c) != Prefs.ROLE_VICTIM || !Prefs.enabled(c)) return
         val now = System.currentTimeMillis()
-        if (inCall(c)) {
+        if (inCall(c) || demoCallActive) {
             if (callStart == 0L) {
                 callStart = now
                 resetCall()
@@ -165,5 +166,69 @@ object Engine {
             if (yes) "You can continue to the payment." else "Do not pay. Hang up the call.")
         // Bring the pause screen to the front so the answer shows on the main phone straight away.
         InterventionActivity.launch(c, lastApp.ifBlank { "a payment app" })
+    }
+
+    // ------------------------------------------------------------------ Demo Simulator helpers (no SIM / UPI app needed)
+
+    fun simulateLongCall(c: Context, mins: Int = 32) {
+        demoCallActive = true
+        callStart = System.currentTimeMillis() - mins * 60_000L
+        lastInCall = System.currentTimeMillis()
+        pauseCleared = false
+        remoteCleared = false
+        Messenger.recordDemo("CALL", "Demo started: active voice call set to $mins minutes.")
+    }
+
+    fun simulatePaymentApp(c: Context, appName: String = "Google Pay") {
+        if (!demoCallActive || minutes() < Prefs.thresholdMinutes(c)) simulateLongCall(c, 32)
+        paymentDuringCall = true
+        lastApp = appName
+        pauseCleared = false
+        Messenger.recordDemo("PAYMENT", "Detected $appName opened during a ${minutes().toInt()}-minute call.")
+        InterventionActivity.launch(c, appName, 0)
+    }
+
+    fun simulateOtp(c: Context) {
+        if (!demoCallActive) simulateLongCall(c, 32)
+        otpDuringCall = true
+        val app = lastApp.ifBlank { "Google Pay" }
+        paymentDuringCall = true
+        lastApp = app
+        if (!alertSent) {
+            alertSent = true
+            Messenger.toGuardians(c, "ALERT", minutes().toInt(), app)
+            Notify.info(
+                c,
+                "Coercion alert triggered (Demo)",
+                "Long call + $app + Bank OTP detected. Family alert recorded in Demo Lab."
+            )
+        } else {
+            Messenger.recordDemo("OTP", "Bank OTP arrived during active call.")
+        }
+    }
+
+    fun simulateScreenShare(c: Context, appName: String = "WhatsApp", isRemoteApp: Boolean = false) {
+        if (!demoCallActive) simulateLongCall(c, 8)
+        if (isRemoteApp) remoteDuringCall = true else shareDuringCall = true
+        remoteCleared = false
+        Messenger.toGuardians(c, if (isRemoteApp) "REMOTE" else "SHARE", minutes().toInt(), appName)
+        Notify.info(
+            c,
+            "Urgent alert triggered (Demo)",
+            if (isRemoteApp) "$appName remote-control app opened during a call."
+            else "Screen sharing detected in $appName during a call."
+        )
+        InterventionActivity.launch(c, appName, if (isRemoteApp) 1 else 2)
+    }
+
+    fun clearSimulation(c: Context) {
+        demoCallActive = false
+        callStart = 0L
+        lastInCall = 0L
+        lastApp = ""
+        resetCall()
+        Prefs.clearApproval(c)
+        Messenger.clearDemoLog()
+        OverlayBanner.hide()
     }
 }

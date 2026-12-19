@@ -63,7 +63,6 @@ object OverlayBanner {
         removeNow(animate = false)
         val wm = c.getSystemService(Context.WINDOW_SERVICE) as? WindowManager ?: return
         val accent = ContextCompat.getColor(c, if (urgent) R.color.spd_red else R.color.spd_amber)
-        val accentSoft = ContextCompat.getColor(c, if (urgent) R.color.spd_red_container else R.color.spd_amber_container)
         val surface = ContextCompat.getColor(c, R.color.spd_surface)
         val ink = ContextCompat.getColor(c, R.color.spd_ink)
         val muted = ContextCompat.getColor(c, R.color.spd_muted)
@@ -87,14 +86,19 @@ object OverlayBanner {
         }
 
         val iconBox = FrameLayout(c).apply {
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(accentSoft)
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(
+                    ContextCompat.getColor(c, if (urgent) R.color.spd_red_start else R.color.spd_amber_start),
+                    ContextCompat.getColor(c, if (urgent) R.color.spd_red_end else R.color.spd_amber_end)
+                )
+            ).apply {
+                cornerRadius = dp(13).toFloat()
             }
-            layoutParams = LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(12) }
+            layoutParams = LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(12) }
             addView(ImageView(c).apply {
                 setImageResource(if (urgent) R.drawable.ic_warning else R.drawable.ic_shield_nav)
-                setColorFilter(accent)
+                setColorFilter(0xFFFFFFFF.toInt())
                 layoutParams = FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER)
             })
         }

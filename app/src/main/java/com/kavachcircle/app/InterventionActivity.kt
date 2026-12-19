@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
+import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -13,6 +14,7 @@ import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -24,8 +26,8 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 
 /**
- * Full-screen pause warning shown when a payment app or screen-share/remote-control tool is active
- * during a call. Uses FLAG_SECURE so the caller cannot see this warning during screen sharing.
+ * Rich gradient pause warning shown when a payment app or screen-share/remote-control tool is
+ * active during a call. Keeps FLAG_SECURE so callers cannot see it during screen sharing.
  */
 class InterventionActivity : AppCompatActivity() {
 
@@ -54,7 +56,6 @@ class InterventionActivity : AppCompatActivity() {
                     c.startActivity(i)
                     return
                 } catch (_: Exception) {
-                    // Overlay banner is already visible above the current app.
                     return
                 }
             }
@@ -70,12 +71,13 @@ class InterventionActivity : AppCompatActivity() {
     private var openedAt = 0L
     private lateinit var statusCard: MaterialCardView
     private lateinit var statusText: TextView
+    private lateinit var demoReplyRow: LinearLayout
     private lateinit var continueBtn: MaterialButton
     private lateinit var askBtn: MaterialButton
     private var app = "a payment app"
     private var remote = false
     private var kind = 0
-    private var haloAnim: Animator? = null
+    private var dotAnim: Animator? = null
 
     private val refresh = object : Runnable {
         override fun run() {
@@ -93,92 +95,106 @@ class InterventionActivity : AppCompatActivity() {
         remote = kind != 0
         openedAt = System.currentTimeMillis()
 
-        val accent = if (remote) Ui.red(this) else Ui.amber(this)
-        val accentSoft = if (remote) Ui.redSoft(this) else Ui.amberSoft(this)
-
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(
-                Ui.dp(this@InterventionActivity, 20),
-                Ui.dp(this@InterventionActivity, 32),
-                Ui.dp(this@InterventionActivity, 20),
+                Ui.dp(this@InterventionActivity, 18),
+                Ui.dp(this@InterventionActivity, 28),
+                Ui.dp(this@InterventionActivity, 18),
                 Ui.dp(this@InterventionActivity, 28)
             )
         }
 
-        // Calm hero card
-        val (hero, hi) = Ui.card(this, fill = accentSoft, stroke = accent, padH = 20, padV = 22, top = 0)
-        val (orb, halo) = Ui.statusOrb(
+        val (hero, hi) = Ui.heroCard(
             this,
-            if (remote) R.drawable.ic_warning else R.drawable.ic_shield_nav,
-            accent,
-            Ui.surface(this),
-            76
+            if (remote) Ui.redStart(this) else Ui.amberStart(this),
+            if (remote) Ui.redEnd(this) else Ui.amberEnd(this),
+            padH = 22, padV = 24, top = 0
         )
-        haloAnim = Ui.gentleHalo(halo)
-        hi.addView(orb)
-        hi.addView(Ui.space(this, 14))
-        hi.addView(
-            Ui.statusPill(
-                this,
-                when (kind) {
-                    2 -> "Screen share detected"
-                    1 -> "Remote-control app detected"
-                    else -> "Pause & check first"
-                },
-                accent,
-                Ui.surface(this)
-            )
+
+        val (badge, dot) = Ui.glassBadge(
+            this,
+            when (kind) {
+                2 -> "SCREEN SHARE DETECTED"
+                1 -> "REMOTE APP DETECTED"
+                else -> "PAUSE & VERIFY FIRST"
+            },
+            if (remote) Color.parseColor("#FECDD3") else Color.parseColor("#FEF08A")
         )
+        dot?.let { dotAnim = Ui.pulseDot(it) }
+        hi.addView(badge)
 
         when (kind) {
             2 -> {
-                hi.addView(Ui.headline(this, "Stop sharing your screen", accent, top = 12))
+                hi.addView(Ui.display(this, "Stop sharing your screen", top = 16))
                 hi.addView(
                     Ui.text(
                         this,
                         "Your screen is being shared in $app while you are on a call.\n\n" +
                             "The caller can see your bank apps, passwords and OTPs. No bank or police officer needs to see your screen. Stop sharing now — your family has been told.",
-                        15.5f, Ui.ink(this), top = 8
+                        15f, 0xF2FFFFFF.toInt(), top = 10
                     )
                 )
             }
             1 -> {
-                hi.addView(Ui.headline(this, "Do not share your screen", accent, top = 12))
+                hi.addView(Ui.display(this, "Do not share your screen", top = 16))
                 hi.addView(
                     Ui.text(
                         this,
                         "You opened $app during a call.\n\n" +
-                            "This app lets someone else see and control your phone. No bank, police officer or company will ever ask for this on a call. Your family has been told.",
-                        15.5f, Ui.ink(this), top = 8
+                            "This app lets another person control your phone. No bank, police officer or company will ever ask for this on a call. Your family has been told.",
+                        15f, 0xF2FFFFFF.toInt(), top = 10
                     )
                 )
             }
             else -> {
-                hi.addView(Ui.headline(this, "Pause before you pay", accent, top = 12))
+                hi.addView(Ui.display(this, "Pause before you pay", top = 16))
                 hi.addView(
                     Ui.text(
                         this,
                         "You have been on a call for ${Engine.minutes().toInt()} minutes and just opened $app.\n\n" +
-                            "Real CBI, police, customs or RBI officers never ask you to move money or \"verify\" savings on a call.",
-                        15.5f, Ui.ink(this), top = 8
+                            "Real CBI, police, customs or RBI officers never ask you to transfer money or \"verify\" savings on a call.",
+                        15f, 0xF2FFFFFF.toInt(), top = 10
                     )
                 )
             }
         }
         root.addView(hero)
 
-        val (sc, si) = Ui.card(this, fill = Ui.primarySoft(this), stroke = Ui.primary(this), top = 12)
+        val (sc, si) = Ui.card(this, fill = Ui.primarySoft(this), stroke = Ui.primary(this), elevationDp = 0, top = 14)
         statusCard = sc
-        statusText = Ui.text(this, "", 14.5f, Ui.ink(this), medium = true)
+        statusText = Ui.text(this, "", 14.5f, Ui.ink(this), bold = true)
         si.addView(statusText)
         sc.visibility = View.GONE
         root.addView(sc)
 
+        // Convenient inline buttons during live demo mode (works with zero SIM card)
+        demoReplyRow = Ui.row(this, 10).apply { visibility = View.GONE }
+        val demoYes = Ui.primaryButton(this, "Demo: Family YES", fill = Ui.safe(this), fg = Ui.onSafe(this), top = 0) {
+            Prefs.setApprovalResult(this, true, "Rahul (Demo)")
+            Messenger.recordDemo("REPLY_YES", "Demo guardian replied YES to payment request.")
+            update()
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = Ui.dp(this@InterventionActivity, 6)
+            }
+        }
+        val demoNo = Ui.primaryButton(this, "Demo: Family NO", fill = Ui.red(this), fg = Ui.onRed(this), top = 0) {
+            Prefs.setApprovalResult(this, false, "Rahul (Demo)")
+            Messenger.recordDemo("REPLY_NO", "Demo guardian replied NO. Payment blocked.")
+            update()
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = Ui.dp(this@InterventionActivity, 6)
+            }
+        }
+        demoReplyRow.addView(demoYes); demoReplyRow.addView(demoNo)
+        root.addView(demoReplyRow)
+
         root.addView(
-            Ui.primaryButton(
+            Ui.gradientButton(
                 this, "Call my family now",
-                fill = Ui.red(this), fg = Ui.onRed(this),
+                Ui.redStart(this), Ui.redEnd(this),
                 iconRes = R.drawable.ic_phone, top = 18
             ) { callFamily() }
         )
@@ -205,6 +221,7 @@ class InterventionActivity : AppCompatActivity() {
         setContentView(ScrollView(this).apply {
             setBackgroundColor(Ui.bg(this@InterventionActivity))
             isVerticalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_ALWAYS
             addView(root)
         })
         Ui.slideFadeIn(hero, 0)
@@ -223,7 +240,7 @@ class InterventionActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        haloAnim?.cancel()
+        dotAnim?.cancel()
         super.onDestroy()
     }
 
@@ -244,7 +261,10 @@ class InterventionActivity : AppCompatActivity() {
         val wait = Prefs.continueWaitSec(this)
         val left = wait - ((System.currentTimeMillis() - openedAt) / 1000).toInt()
         val by = Prefs.approverName(this).ifBlank { "Your family" }
-        when (if (remote) Engine.APPROVAL_NONE else Prefs.approvalState(this)) {
+        val state = if (remote) Engine.APPROVAL_NONE else Prefs.approvalState(this)
+        demoReplyRow.visibility = if (Prefs.demo(this) && state == Engine.APPROVAL_WAITING) View.VISIBLE else View.GONE
+
+        when (state) {
             Engine.APPROVAL_WAITING -> {
                 statusCard.visibility = View.VISIBLE
                 statusCard.setCardBackgroundColor(Ui.primarySoft(this))
@@ -262,6 +282,7 @@ class InterventionActivity : AppCompatActivity() {
                 statusText.setTextColor(Ui.safe(this))
                 continueBtn.text = "Continue to payment"
                 continueBtn.isEnabled = true
+                continueBtn.alpha = 1f
                 continueBtn.setTextColor(Ui.safe(this))
                 continueBtn.strokeColor = ColorStateList.valueOf(Ui.safe(this))
                 askBtn.isEnabled = false
@@ -275,14 +296,13 @@ class InterventionActivity : AppCompatActivity() {
                 statusText.text = "$by replied NO. Do not pay — hang up the call."
                 statusText.setTextColor(Ui.red(this))
                 continueBtn.isEnabled = false
+                continueBtn.alpha = 0.55f
                 continueBtn.text = "Payment blocked by family"
                 askBtn.isEnabled = false
                 askBtn.alpha = 0.55f
                 return
             }
-            else -> {
-                statusCard.visibility = View.GONE
-            }
+            else -> statusCard.visibility = View.GONE
         }
         if (left > 0) {
             continueBtn.isEnabled = false
@@ -304,7 +324,7 @@ class InterventionActivity : AppCompatActivity() {
     }
 
     private fun askApproval() {
-        if (Prefs.activeGuardians(this).isEmpty()) {
+        if (Prefs.activeGuardians(this).isEmpty() && !Prefs.demo(this)) {
             statusCard.visibility = View.VISIBLE
             statusCard.setCardBackgroundColor(Ui.redSoft(this))
             statusCard.strokeColor = Ui.red(this)
@@ -314,7 +334,11 @@ class InterventionActivity : AppCompatActivity() {
         }
         val code = Crypto.approvalCode()
         Prefs.startApproval(this, code)
-        Messenger.toGuardians(this, "APPROVE_REQ", Engine.minutes().toInt(), app, code)
+        if (Prefs.activeGuardians(this).isNotEmpty()) {
+            Messenger.toGuardians(this, "APPROVE_REQ", Engine.minutes().toInt(), app, code)
+        } else {
+            Messenger.recordDemo("APPROVE_REQ", Messenger.text(this, "APPROVE_REQ", Engine.minutes().toInt(), app, code))
+        }
         update()
     }
 
@@ -322,12 +346,7 @@ class InterventionActivity : AppCompatActivity() {
         if (remote || Prefs.approvalState(this) != Engine.APPROVAL_YES) {
             Messenger.toGuardians(this, "CONTINUED", app = app)
         }
-        if (remote) {
-            Engine.remoteCleared = true
-        } else {
-            Engine.pauseCleared = true
-            Prefs.clearApproval(this)
-        }
+        if (remote) Engine.remoteCleared = true else { Engine.pauseCleared = true; Prefs.clearApproval(this) }
         OverlayBanner.hide()
         finish()
     }

@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -34,6 +35,7 @@ import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.google.android.material.bottomnavigation.BottomNavigationView
+import com.google.android.material.card.MaterialCardView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.navigation.NavigationBarView
@@ -42,13 +44,10 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Main app container using native Material 3 components, calm DayNight palette,
- * bottom tab navigation, and an automatic guided permission flow.
- *
- * Onboarding:  welcome -> signup -> signup2 (PIN) -> signup3 (Guided Permissions) -> home
- * Auth lock:   login (4-digit PIN keypad every 5 min idle)
- * Main tabs:   Victim: Home, Family, Safety, Account | Guardian: Home, Safety, Account
- * Sub-pages:   guardians, pins, shield, perms, how, person, profile, settings
+ * Rich, natural Material 3 interface for S.P.D with:
+ *   - Gradient hero cards, elevated Bento grid, frosted glass chips & spring animations
+ *   - Automatic guided permission flow (runtime bundle + auto-advancing special access)
+ *   - Built-in Demo Lab simulator (works with NO SIM card and NO payment app)
  */
 class MainActivity : AppCompatActivity() {
 
@@ -85,9 +84,10 @@ class MainActivity : AppCompatActivity() {
     private var animIndex = 0
     private var animateItems = false
 
-    // Live widgets on Victim Home
+    // Live status views
     private var liveTextView: TextView? = null
     private var signalChips: List<TextView> = emptyList()
+    private var demoStatusText: TextView? = null
 
     // Login state
     private var pin = ""
@@ -116,15 +116,15 @@ class MainActivity : AppCompatActivity() {
             }
             build(withAnim = false, transition = TransitionKind.NONE)
         }
-        // Keep results referenced cleanly so no unused-lambda lint
         results.size
     }
 
     private val liveLoop = object : Runnable {
         override fun run() {
             liveTextView?.text = liveStatusText()
+            demoStatusText?.text = demoStatusLine()
             updateSignalChips()
-            handler.postDelayed(this, 2000)
+            handler.postDelayed(this, 1000)
         }
     }
 
@@ -171,7 +171,7 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(
                 Ui.dp(this@MainActivity, 18),
-                Ui.dp(this@MainActivity, 8),
+                Ui.dp(this@MainActivity, 6),
                 Ui.dp(this@MainActivity, 18),
                 Ui.dp(this@MainActivity, 28)
             )
@@ -184,6 +184,8 @@ class MainActivity : AppCompatActivity() {
                 1f
             )
             isVerticalScrollBarEnabled = false
+            isSmoothScrollingEnabled = true
+            overScrollMode = View.OVER_SCROLL_ALWAYS
             clipToPadding = false
             addView(root)
         }
@@ -210,8 +212,7 @@ class MainActivity : AppCompatActivity() {
                     page == "signup" -> nav("welcome", TransitionKind.BACK)
                     page == "signup2" -> nav("signup", TransitionKind.BACK)
                     page == "signup3" -> completeOnboardingAndGoHome()
-                    page in AUTH_PAGES -> moveTaskToBack(true)
-                    page == "home" -> moveTaskToBack(true)
+                    page in AUTH_PAGES || page == "home" -> moveTaskToBack(true)
                     page in TAB_PAGES -> nav("home", TransitionKind.FADE)
                     else -> nav(parentTabFor(page), TransitionKind.BACK)
                 }
@@ -225,12 +226,9 @@ class MainActivity : AppCompatActivity() {
             ViewGroup.LayoutParams.WRAP_CONTENT
         )
         setBackgroundColor(Ui.surface(this@MainActivity))
-        elevation = 0f
+        elevation = Ui.dpf(this@MainActivity, 4f)
         labelVisibilityMode = NavigationBarView.LABEL_VISIBILITY_LABELED
-        val states = arrayOf(
-            intArrayOf(android.R.attr.state_checked),
-            intArrayOf()
-        )
+        val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
         val tint = ColorStateList(states, intArrayOf(Ui.primary(this@MainActivity), Ui.muted(this@MainActivity)))
         itemIconTintList = tint
         itemTextColor = tint
@@ -262,7 +260,7 @@ class MainActivity : AppCompatActivity() {
         }
         val activeId = when (page) {
             "family", "guardians" -> if (wantFamily) TAB_FAMILY else TAB_HOME
-            "safety", "perms", "pins", "shield", "how", "person" -> TAB_SAFETY
+            "safety", "perms", "pins", "shield", "how", "person", "demo" -> TAB_SAFETY
             "account", "profile", "settings" -> TAB_ACCOUNT
             else -> TAB_HOME
         }
@@ -273,6 +271,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun parentTabFor(sub: String): String = when (sub) {
         "guardians" -> if (isVictim()) "family" else "home"
+        "demo" -> "home"
         "perms", "pins", "shield", "how", "person" -> "safety"
         "profile", "settings" -> "account"
         else -> "home"
@@ -290,7 +289,6 @@ class MainActivity : AppCompatActivity() {
                 page = if (half) "signup2" else "welcome"
             }
         } else if (!unlocked || now - lastActive > LOCK_AFTER_MS) {
-            // Do not lock the user out while they briefly hopped into Android Settings for permissions.
             if (waitingSpecialStep == null) {
                 unlocked = false
                 pin = ""
@@ -300,7 +298,6 @@ class MainActivity : AppCompatActivity() {
             page = "home"
         }
 
-        // Check if returning from a guided special permission Settings screen
         val prevStep = waitingSpecialStep
         waitingSpecialStep = null
         if (guidedFlow && prevStep != null) {
@@ -312,7 +309,6 @@ class MainActivity : AppCompatActivity() {
             if (stepGranted) {
                 handler.postDelayed({ continueGuidedFlow() }, 220)
             } else {
-                // User pressed back without granting — stop auto-looping so they stay in control.
                 guidedFlow = false
             }
         }
@@ -343,7 +339,7 @@ class MainActivity : AppCompatActivity() {
     private fun nav(target: String, transition: TransitionKind = TransitionKind.FORWARD) {
         page = target
         build(withAnim = transition != TransitionKind.NONE, transition = transition)
-        scroll.scrollTo(0, 0)
+        scroll.post { scroll.smoothScrollTo(0, 0) }
     }
 
     private fun add(v: View) {
@@ -358,6 +354,7 @@ class MainActivity : AppCompatActivity() {
         animateItems = withAnim && transition != TransitionKind.NONE
         animIndex = 0
         liveTextView = null
+        demoStatusText = null
         signalChips = emptyList()
         pinDots = emptyList()
         loginHint = null
@@ -377,6 +374,7 @@ class MainActivity : AppCompatActivity() {
             "family" -> if (isVictim()) guardiansPage(asTab = true) else guardianHome()
             "safety" -> safetyTab()
             "account" -> accountTab()
+            "demo" -> demoPage()
             "guardians" -> if (isVictim()) guardiansPage(asTab = false) else guardianHome()
             "pins" -> if (isVictim()) pinsPage() else guardianHome()
             "shield" -> if (isVictim()) shieldPage() else guardianHome()
@@ -400,35 +398,38 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** Clean top app bar for tabs (title + subtle avatar shortcut) or sub-pages (back arrow + title). */
     private fun setHeader(title: String, backTo: String? = null, showBrand: Boolean = false) {
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = Ui.dp(this@MainActivity, 60)
+            minimumHeight = Ui.dp(this@MainActivity, 62)
             setPadding(
                 Ui.dp(this@MainActivity, if (backTo != null) 8 else 18),
                 Ui.dp(this@MainActivity, 10),
-                Ui.dp(this@MainActivity, 16),
+                Ui.dp(this@MainActivity, 18),
                 Ui.dp(this@MainActivity, 6)
             )
         }
         if (backTo != null) {
             bar.addView(Ui.iconButton(this, R.drawable.ic_back) { nav(backTo, TransitionKind.BACK) })
         } else if (showBrand) {
-            bar.addView(Ui.logo(this, 32).apply {
+            bar.addView(Ui.logo(this, 34).apply {
                 (layoutParams as LinearLayout.LayoutParams).marginEnd = Ui.dp(this@MainActivity, 10)
             })
         }
-        bar.addView(Ui.text(this, title, if (backTo != null) 20f else 22f, Ui.ink(this), bold = true).apply {
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                if (backTo != null) marginStart = Ui.dp(this@MainActivity, 4)
+        bar.addView(
+            Ui.text(this, title, if (backTo != null) 20f else 23f, Ui.ink(this), bold = true).apply {
+                letterSpacing = -0.02f
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    if (backTo != null) marginStart = Ui.dp(this@MainActivity, 4)
+                }
             }
-        })
+        )
         if (backTo == null && accountReady() && unlocked) {
             val initials = Prefs.name(this).trim().take(1).uppercase().ifBlank { "S" }
-            val av = Ui.avatar(this, initials, Ui.primary(this), Ui.primarySoft(this), 38)
+            val av = Ui.avatar(this, initials, Ui.onPrimary(this), Ui.primary(this), 38)
             av.isClickable = true
+            Ui.springPress(av, 0.9f)
             av.setOnClickListener { nav("account", TransitionKind.FADE) }
             bar.addView(av)
         }
@@ -438,47 +439,42 @@ class MainActivity : AppCompatActivity() {
     // ------------------------------------------------------------------ onboarding
 
     private fun welcomePage() {
-        val logoWrap = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(0, Ui.dp(this@MainActivity, 36), 0, Ui.dp(this@MainActivity, 8))
+        val (hero, hi) = Ui.heroCard(this, Ui.primaryDeep(this), Ui.indigo(this), padH = 22, padV = 28, top = 20)
+        val badgeRow = Ui.row(this, 0)
+        val (badge, dot) = Ui.glassBadge(this, "S.P.D SAFETY", Color.parseColor("#6EE7B7"))
+        dot?.let { anims.add(Ui.pulseDot(it)) }
+        badgeRow.addView(badge)
+        hi.addView(badgeRow)
+
+        val logoFrame = FrameLayout(this).apply {
+            background = Ui.round(this@MainActivity, Color.WHITE, radiusDp = 22)
+            elevation = Ui.dpf(this@MainActivity, 4f)
+            layoutParams = LinearLayout.LayoutParams(Ui.dp(this@MainActivity, 72), Ui.dp(this@MainActivity, 72)).apply {
+                topMargin = Ui.dp(this@MainActivity, 18)
+            }
+            addView(Ui.logo(this@MainActivity, 48).apply {
+                layoutParams = FrameLayout.LayoutParams(Ui.dp(this@MainActivity, 48), Ui.dp(this@MainActivity, 48), Gravity.CENTER)
+            })
         }
-        val (orb, halo) = Ui.statusOrb(this, R.drawable.ic_stat, Ui.primary(this), Ui.primarySoft(this), 96)
-        // Overlay crisp brand logo inside the calm circular container
-        val brandLogo = Ui.logo(this, 56).apply {
-            layoutParams = FrameLayout.LayoutParams(
-                Ui.dp(this@MainActivity, 56),
-                Ui.dp(this@MainActivity, 56),
-                Gravity.CENTER
+        hi.addView(logoFrame)
+        hi.addView(Ui.display(this, "Stop scam calls before the money moves", top = 18))
+        hi.addView(
+            Ui.text(
+                this,
+                "Designed for all age groups. Spots digital arrest patterns on-device and brings family in right away.",
+                14.5f, 0xE6FFFFFF.toInt(), top = 8
             )
-        }
-        orb.removeAllViews()
-        orb.addView(halo)
-        val innerBg = FrameLayout(this).apply {
-            background = Ui.oval(this@MainActivity, Ui.surface(this@MainActivity), Ui.outline(this@MainActivity), 1)
-            layoutParams = FrameLayout.LayoutParams(Ui.dp(this@MainActivity, 76), Ui.dp(this@MainActivity, 76), Gravity.CENTER)
-            addView(brandLogo)
-        }
-        orb.addView(innerBg)
-        anims.add(Ui.gentleHalo(halo))
+        )
+        add(hero)
 
-        logoWrap.addView(orb)
-        logoWrap.addView(Ui.text(this, "S.P.D", 30f, Ui.ink(this), bold = true, top = 18).apply {
-            gravity = Gravity.CENTER_HORIZONTAL
-        })
-        logoWrap.addView(Ui.text(this, "Calm scam-call protection for the whole family", 15f, Ui.muted(this), top = 4).apply {
-            gravity = Gravity.CENTER_HORIZONTAL
-        })
-        add(logoWrap)
-
-        val (cv, inner) = Ui.card(this, padH = 16, padV = 12, top = 22)
+        val (cv, inner) = Ui.card(this, padH = 0, padV = 6, top = 16)
         listOf(
-            Triple(R.drawable.ic_phone, "Spotting risky calls", "Pauses payments if you open a UPI or bank app on a long call."),
-            Triple(R.drawable.ic_users, "Brings family in early", "Sends a plain SMS alert so loved ones can help you verify."),
-            Triple(R.drawable.ic_cast, "Screen-share safety", "Warns you immediately if your screen is shared during a call."),
-            Triple(R.drawable.ic_lock, "Private on your phone", "No servers, no call recording, and chats are never read.")
+            Triple(R.drawable.ic_phone, "Pauses risky payments", "Steps in if a UPI or bank app opens during a long call."),
+            Triple(R.drawable.ic_users, "Pulls family in early", "Plain SMS alerts — guardians can reply YES or NO."),
+            Triple(R.drawable.ic_cast, "Screen-share protection", "Hidden red warning if someone watches your screen."),
+            Triple(R.drawable.ic_lock, "Private on your phone", "No server, no call recording, chats are never read.")
         ).forEachIndexed { idx, item ->
-            if (idx > 0) inner.addView(Ui.divider(this, 56))
+            if (idx > 0) inner.addView(Ui.divider(this, 72))
             inner.addView(
                 Ui.listRow(
                     this, item.first, Ui.primary(this), Ui.primarySoft(this),
@@ -488,21 +484,23 @@ class MainActivity : AppCompatActivity() {
         }
         add(cv)
 
-        add(Ui.primaryButton(this, "Get started", top = 20) { nav("signup", TransitionKind.FORWARD) })
-        add(Ui.text(this, "Made to be simple and easy to read for all age groups.", 13f, Ui.muted(this), top = 12).apply {
+        add(Ui.gradientButton(this, "Get started", Ui.primary(this), Ui.indigo(this), top = 20) {
+            nav("signup", TransitionKind.FORWARD)
+        })
+        add(Ui.text(this, "Simple, private, and built for everyday peace of mind.", 13f, Ui.muted(this), top = 12).apply {
             gravity = Gravity.CENTER_HORIZONTAL
         })
     }
 
     private fun signupPage() {
         setHeader("Your details", backTo = "welcome")
-        add(Ui.text(this, "Step 1 of 3", 13f, Ui.primary(this), medium = true))
+        add(Ui.text(this, "Step 1 of 3", 13f, Ui.primary(this), bold = true))
         add(Ui.progress(this, 0.33f, Ui.primary(this), top = 6))
         add(Ui.headline(this, "Who will use this phone?", top = 16))
-        add(Ui.text(this, "Choose the role that fits this device. You can always set up the other phone later.", 14.5f, Ui.muted(this), top = 4))
+        add(Ui.text(this, "Choose the role for this device.", 14.5f, Ui.muted(this), top = 4))
 
-        var victimCard: com.google.android.material.card.MaterialCardView? = null
-        var guardianCard: com.google.android.material.card.MaterialCardView? = null
+        var victimCard: MaterialCardView? = null
+        var guardianCard: MaterialCardView? = null
         var victimBadge: TextView? = null
         var guardianBadge: TextView? = null
 
@@ -520,7 +518,7 @@ class MainActivity : AppCompatActivity() {
             guardianBadge?.visibility = if (gSel) View.VISIBLE else View.GONE
         }
 
-        val (vc, vi) = Ui.card(this, padH = 14, padV = 12, top = 16) {
+        val (vc, vi) = Ui.card(this, padH = 8, padV = 6, top = 16) {
             suRole = Prefs.ROLE_VICTIM
             refreshRoleCards()
         }
@@ -534,7 +532,7 @@ class MainActivity : AppCompatActivity() {
         vi.addView(vr)
         add(vc)
 
-        val (gc, gi) = Ui.card(this, padH = 14, padV = 12, top = 10) {
+        val (gc, gi) = Ui.card(this, padH = 8, padV = 6, top = 10) {
             suRole = Prefs.ROLE_GUARDIAN
             refreshRoleCards()
         }
@@ -554,20 +552,13 @@ class MainActivity : AppCompatActivity() {
         add(nameTil)
         add(phoneTil)
 
-        add(Ui.primaryButton(this, "Continue", top = 20) {
+        add(Ui.gradientButton(this, "Continue", Ui.primary(this), Ui.indigo(this), top = 20) {
             val cleanPhone = Phone.norm(phoneEt.text?.toString().orEmpty())
             when {
-                nameEt.text.isNullOrBlank() -> {
-                    nameTil.error = "Please enter your name"
-                    phoneTil.error = null
-                }
-                cleanPhone.length != 10 -> {
-                    nameTil.error = null
-                    phoneTil.error = "Enter a valid 10-digit mobile number"
-                }
+                nameEt.text.isNullOrBlank() -> { nameTil.error = "Please enter your name"; phoneTil.error = null }
+                cleanPhone.length != 10 -> { nameTil.error = null; phoneTil.error = "Enter a valid 10-digit number" }
                 else -> {
-                    nameTil.error = null
-                    phoneTil.error = null
+                    nameTil.error = null; phoneTil.error = null
                     Prefs.setIdentity(this, nameEt.text.toString(), cleanPhone)
                     Prefs.setRole(this, suRole)
                     nav("signup2", TransitionKind.FORWARD)
@@ -579,42 +570,37 @@ class MainActivity : AppCompatActivity() {
     private fun signupPinPage() {
         val victim = isVictim()
         setHeader("Create PIN", backTo = "signup")
-        add(Ui.text(this, "Step 2 of 3", 13f, Ui.primary(this), medium = true))
+        add(Ui.text(this, "Step 2 of 3", 13f, Ui.primary(this), bold = true))
         add(Ui.progress(this, 0.66f, Ui.primary(this), top = 6))
         add(Ui.headline(this, "Set your 4-digit PIN", top = 16))
-        add(Ui.text(this, "This keeps strangers or callers from turning protection off.", 14.5f, Ui.muted(this), top = 4))
+        add(Ui.text(this, "Keeps callers from turning protection off.", 14.5f, Ui.muted(this), top = 4))
 
         val (realTil, realEt) = Ui.input(this, "4-digit PIN", Ui.PIN_INPUT, maxLength = 4, top = 18)
         val (secondTil, secondEt) = Ui.input(
             this,
             if (victim) "Duress PIN (4 digits, different)" else "Confirm 4-digit PIN",
-            Ui.PIN_INPUT,
-            maxLength = 4,
-            top = 12
+            Ui.PIN_INPUT, maxLength = 4, top = 12
         )
         add(realTil)
         add(secondTil)
 
         if (victim) {
-            val (dc, di) = Ui.card(this, fill = Ui.amberSoft(this), stroke = Ui.amber(this), top = 16)
+            val (dc, di) = Ui.card(this, fill = Ui.amberSoft(this), stroke = Ui.amber(this), elevationDp = 0, top = 16)
             di.addView(Ui.text(this, "About your duress PIN", 14.5f, Ui.amber(this), bold = true))
             di.addView(
                 Ui.text(
                     this,
-                    "If someone ever pressures you to switch S.P.D off, enter this second PIN instead. It looks off on screen, keeps protecting you silently, and alerts your family.",
-                    13.5f,
-                    Ui.ink(this),
-                    top = 4
+                    "If someone forces you to switch S.P.D off, enter this second PIN instead. It looks off on screen, keeps protecting you silently, and alerts your family.",
+                    13.5f, Ui.ink(this), top = 4
                 )
             )
             add(dc)
         }
 
-        add(Ui.primaryButton(this, "Next: Quick permissions", top = 22) {
+        add(Ui.gradientButton(this, "Next: Quick permissions", Ui.primary(this), Ui.indigo(this), top = 22) {
             val x = realEt.text?.toString().orEmpty()
             val y = secondEt.text?.toString().orEmpty()
-            realTil.error = null
-            secondTil.error = null
+            realTil.error = null; secondTil.error = null
             when {
                 x.length != 4 -> realTil.error = "Enter 4 digits"
                 y.length != 4 -> secondTil.error = "Enter 4 digits"
@@ -630,20 +616,17 @@ class MainActivity : AppCompatActivity() {
         })
     }
 
-    /** Onboarding Step 3: Automatic guided setup for ONLY essential permissions. */
     private fun signupPermsPage() {
         setHeader("Quick permissions", backTo = null)
-        add(Ui.text(this, "Step 3 of 3", 13f, Ui.primary(this), medium = true))
+        add(Ui.text(this, "Step 3 of 3", 13f, Ui.safe(this), bold = true))
         add(Ui.progress(this, 1f, Ui.safe(this), top = 6))
         add(Ui.headline(this, "Allow essential access", top = 16))
         add(
             Ui.text(
                 this,
-                if (isVictim()) "S.P.D will guide you through only what it needs to spot scams and show warning banners."
-                else "S.P.D only needs SMS, phone, notifications and display-over-apps to alert you quickly.",
-                14.5f,
-                Ui.muted(this),
-                top = 4
+                if (isVictim()) "S.P.D guides you through only what it needs for scam alerts and the floating warning banner."
+                else "Only SMS, phone, notifications and display-over-apps are needed for instant alerts.",
+                14.5f, Ui.muted(this), top = 4
             )
         )
 
@@ -652,12 +635,12 @@ class MainActivity : AppCompatActivity() {
         add(buildPermGroupCard(essentials))
 
         if (missing > 0) {
-            add(Ui.primaryButton(this, "Allow automatically", iconRes = R.drawable.ic_check, top = 18) {
+            add(Ui.gradientButton(this, "Allow automatically", Ui.primary(this), Ui.indigo(this), iconRes = R.drawable.ic_check, top = 18) {
                 startGuidedFlow()
             })
             add(Ui.textButton(this, "Skip for now") { completeOnboardingAndGoHome() })
         } else {
-            add(Ui.primaryButton(this, "Start using S.P.D", fill = Ui.safe(this), fg = Ui.onSafe(this), top = 18) {
+            add(Ui.gradientButton(this, "Start using S.P.D", Ui.safeStart(this), Ui.safeEnd(this), top = 18) {
                 completeOnboardingAndGoHome()
             })
         }
@@ -665,10 +648,8 @@ class MainActivity : AppCompatActivity() {
         add(
             Ui.text(
                 this,
-                "Optional extras like Screen-share watch or Uninstall warning can be turned on later from the Safety tab.",
-                13f,
-                Ui.muted(this),
-                top = 8
+                "Optional extras like Screen-share watch and Uninstall alarm are in the Safety tab.",
+                13f, Ui.muted(this), top = 8
             ).apply { gravity = Gravity.CENTER_HORIZONTAL }
         )
     }
@@ -694,10 +675,21 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(0, Ui.dp(this@MainActivity, 32), 0, Ui.dp(this@MainActivity, 10))
         }
-        topWrap.addView(Ui.logo(this, 68))
-        topWrap.addView(Ui.text(this, "Welcome back, ${Prefs.name(this)}", 22f, Ui.ink(this), bold = true, top = 16).apply {
-            gravity = Gravity.CENTER_HORIZONTAL
-        })
+        val logoBox = FrameLayout(this).apply {
+            background = Ui.round(this@MainActivity, Ui.surface(this@MainActivity), radiusDp = 24)
+            elevation = Ui.dpf(this@MainActivity, 4f)
+            layoutParams = LinearLayout.LayoutParams(Ui.dp(this@MainActivity, 78), Ui.dp(this@MainActivity, 78))
+            addView(Ui.logo(this@MainActivity, 54).apply {
+                layoutParams = FrameLayout.LayoutParams(Ui.dp(this@MainActivity, 54), Ui.dp(this@MainActivity, 54), Gravity.CENTER)
+            })
+        }
+        topWrap.addView(logoBox)
+        topWrap.addView(
+            Ui.text(this, "Welcome back, ${Prefs.name(this)}", 23f, Ui.ink(this), bold = true, top = 18).apply {
+                letterSpacing = -0.02f
+                gravity = Gravity.CENTER_HORIZONTAL
+            }
+        )
         val msg = Ui.text(this, "Enter your 4-digit PIN", 14.5f, Ui.muted(this), top = 4).apply {
             gravity = Gravity.CENTER_HORIZONTAL
         }
@@ -713,12 +705,9 @@ class MainActivity : AppCompatActivity() {
         val list = ArrayList<View>()
         repeat(4) {
             val d = View(this).apply {
-                layoutParams = LinearLayout.LayoutParams(
-                    Ui.dp(this@MainActivity, 16),
-                    Ui.dp(this@MainActivity, 16)
-                ).apply {
-                    marginStart = Ui.dp(this@MainActivity, 10)
-                    marginEnd = Ui.dp(this@MainActivity, 10)
+                layoutParams = LinearLayout.LayoutParams(Ui.dp(this@MainActivity, 16), Ui.dp(this@MainActivity, 16)).apply {
+                    marginStart = Ui.dp(this@MainActivity, 11)
+                    marginEnd = Ui.dp(this@MainActivity, 11)
                 }
             }
             list.add(d)
@@ -726,7 +715,7 @@ class MainActivity : AppCompatActivity() {
         }
         pinDots = list
         add(dotRow)
-        refreshDots(popIndex = -1)
+        refreshDots(-1)
 
         listOf(
             listOf("1", "2", "3"),
@@ -737,15 +726,12 @@ class MainActivity : AppCompatActivity() {
             val r = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
-                layoutParams = Ui.lp(this@MainActivity, 10)
+                layoutParams = Ui.lp(this@MainActivity, 12)
             }
             keys.forEach { k ->
                 when (k) {
                     "" -> r.addView(View(this).apply {
-                        layoutParams = LinearLayout.LayoutParams(
-                            Ui.dp(this@MainActivity, 70),
-                            Ui.dp(this@MainActivity, 70)
-                        ).apply {
+                        layoutParams = LinearLayout.LayoutParams(Ui.dp(this@MainActivity, 72), Ui.dp(this@MainActivity, 72)).apply {
                             marginStart = Ui.dp(this@MainActivity, 12)
                             marginEnd = Ui.dp(this@MainActivity, 12)
                         }
@@ -761,10 +747,9 @@ class MainActivity : AppCompatActivity() {
 
         if (isVictim() && Prefs.activeGuardians(this).isNotEmpty()) {
             add(
-                Ui.primaryButton(
+                Ui.gradientButton(
                     this, "SOS — Call my family now",
-                    fill = Ui.red(this), fg = Ui.onRed(this),
-                    iconRes = R.drawable.ic_phone, top = 8
+                    Ui.redStart(this), Ui.redEnd(this), iconRes = R.drawable.ic_phone, top = 8
                 ) { sos() }
             )
         }
@@ -793,12 +778,12 @@ class MainActivity : AppCompatActivity() {
         }
         if (k == "⌫") {
             pin = pin.dropLast(1)
-            refreshDots(popIndex = -1)
+            refreshDots(-1)
             return
         }
         if (pin.length >= 4) return
         pin += k
-        refreshDots(popIndex = pin.length - 1)
+        refreshDots(pin.length - 1)
         if (pin.length < 4) return
         val entered = pin
         handler.postDelayed({
@@ -817,7 +802,7 @@ class MainActivity : AppCompatActivity() {
                         fails = 0
                     }
                     pin = ""
-                    refreshDots(popIndex = -1)
+                    refreshDots(-1)
                     loginHint?.text = "Wrong PIN. Please try again."
                     loginHint?.setTextColor(Ui.red(this))
                     Ui.shake(dotRow)
@@ -827,16 +812,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openApp() {
-        fails = 0
-        pin = ""
-        unlocked = true
-        lastActive = System.currentTimeMillis()
+        fails = 0; pin = ""; unlocked = true; lastActive = System.currentTimeMillis()
         nav("home", TransitionKind.FADE)
     }
 
     private fun logout() {
-        unlocked = false
-        pin = ""
+        unlocked = false; pin = ""
         nav("login", TransitionKind.FADE)
     }
 
@@ -855,57 +836,54 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    // ------------------------------------------------------------------ VICTIM: Home tab
+    // ------------------------------------------------------------------ VICTIM: Home
 
     private fun victimHome() {
-        setHeader("S.P.D", showBrand = true)
+        setHeader("Hi, ${Prefs.name(this).split(" ").firstOrNull().orEmpty().ifBlank { "there" }}", showBrand = true)
         val on = Prefs.enabled(this) && !Prefs.fakeOff(this)
         val gs = Prefs.guardians(this)
         val missingEssential = essentialMissingCount()
+        val overlayOk = Settings.canDrawOverlays(this)
+        val demoOn = Prefs.demo(this)
 
-        // Calm Hero Protection Card
-        val heroStroke = if (on) Ui.safe(this) else Ui.outline(this)
-        val heroBg = if (on) Ui.safeSoft(this) else Ui.surface(this)
-        val (hero, hi) = Ui.card(this, fill = heroBg, stroke = heroStroke, padH = 18, padV = 18, top = 8)
-
-        val head = Ui.row(this, 0)
-        val (orb, halo) = Ui.statusOrb(
+        // Rich Gradient Hero Card
+        val (hero, hi) = Ui.heroCard(
             this,
-            if (on) R.drawable.ic_check else R.drawable.ic_shield_nav,
-            if (on) Ui.safe(this) else Ui.muted(this),
-            if (on) Ui.surface(this) else Ui.surfaceVar(this),
-            64
+            if (on) Ui.safeStart(this) else Ui.slateStart(this),
+            if (on) Ui.safeEnd(this) else Ui.slateEnd(this),
+            padH = 20, padV = 20, top = 6
         )
-        if (on) anims.add(Ui.gentleHalo(halo))
-        (orb.layoutParams as LinearLayout.LayoutParams).marginEnd = Ui.dp(this, 14)
-        head.addView(orb)
 
-        val headText = Ui.col(this)
-        headText.addView(
-            Ui.text(
-                this,
-                if (on) "You are protected" else "Protection is paused",
-                20f,
-                if (on) Ui.safe(this) else Ui.ink(this),
-                bold = true
-            )
+        val topStatusRow = Ui.row(this, 0)
+        val (liveBadge, liveDotView) = Ui.glassBadge(
+            this,
+            if (on) (if (Engine.onCall()) "CALL ACTIVE" else "LIVE · WATCHING") else "PAUSED",
+            if (on) (if (Engine.onCall()) Color.parseColor("#FDE047") else Color.parseColor("#A7F3D0")) else Color.parseColor("#CBD5E1")
         )
-        val lv = Ui.text(this, liveStatusText(), 13.5f, Ui.muted(this), top = 2)
+        if (on && liveDotView != null) anims.add(Ui.pulseDot(liveDotView))
+        topStatusRow.addView(liveBadge)
+        topStatusRow.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(0, 1, 1f) })
+        if (demoOn) {
+            val (demoTag, _) = Ui.glassBadge(this, "DEMO")
+            topStatusRow.addView(demoTag)
+        }
+        hi.addView(topStatusRow)
+
+        hi.addView(Ui.display(this, if (on) "You are protected" else "Protection is paused", top = 16))
+        val lv = Ui.numeric(this, liveStatusText(), 14f, 0xE6FFFFFF.toInt(), bold = false, top = 4)
         liveTextView = lv
-        headText.addView(lv)
-        head.addView(headText)
-        hi.addView(head)
+        hi.addView(lv)
 
         if (on) {
-            val row1 = Ui.row(this, 14)
-            val c1 = Ui.signalChip(this, "Long call")
-            val c2 = Ui.signalChip(this, "Payment app")
+            val row1 = Ui.row(this, 16)
+            val c1 = Ui.glassChip(this, "Long call")
+            val c2 = Ui.glassChip(this, "Payment app")
             (c2.layoutParams as LinearLayout.LayoutParams).marginEnd = 0
             row1.addView(c1); row1.addView(c2)
 
-            val row2 = Ui.row(this, 6)
-            val c3 = Ui.signalChip(this, "Bank OTP")
-            val c4 = Ui.signalChip(this, "Screen share")
+            val row2 = Ui.row(this, 8)
+            val c3 = Ui.glassChip(this, "Bank OTP")
+            val c4 = Ui.glassChip(this, "Screen share")
             (c4.layoutParams as LinearLayout.LayoutParams).marginEnd = 0
             row2.addView(c3); row2.addView(c4)
 
@@ -913,37 +891,64 @@ class MainActivity : AppCompatActivity() {
             updateSignalChips()
             hi.addView(row1)
             hi.addView(row2)
-            hi.addView(
-                Ui.outlinedButton(
-                    this, "Pause protection (PIN needed)",
-                    fg = Ui.safe(this), stroke = Ui.safe(this), top = 14
-                ) { pinDialog() }
-            )
+            hi.addView(Ui.glassButton(this, "Pause protection (PIN needed)", iconRes = R.drawable.ic_lock, top = 16) {
+                pinDialog()
+            })
         } else {
             hi.addView(
-                Ui.primaryButton(this, "Turn on protection", fill = Ui.primary(this), top = 14) {
-                    turnOn()
-                }
+                Ui.glassButton(
+                    this, "Turn on protection",
+                    solidWhite = true,
+                    textColor = Color.parseColor("#0F172A"),
+                    iconRes = R.drawable.ic_check,
+                    top = 16
+                ) { turnOn() }
             )
         }
         add(hero)
 
-        // Setup prompt only if something essential is missing
-        if (missingEssential > 0 || gs.isEmpty()) {
-            val totalSteps = 2
-            val doneSteps = (if (missingEssential == 0) 1 else 0) + (if (gs.isNotEmpty()) 1 else 0)
-            val (sc, si) = Ui.card(this, fill = Ui.amberSoft(this), stroke = Ui.amber(this), top = 12)
-            si.addView(Ui.text(this, "Finish quick setup · $doneSteps of $totalSteps", 16f, Ui.ink(this), bold = true))
-            si.addView(Ui.progress(this, doneSteps.toFloat() / totalSteps, Ui.amber(this), top = 8))
+        // Prominent Coral-Crimson SOS CTA
+        add(
+            Ui.gradientButton(
+                this, "SOS — Alert & call my family",
+                Ui.redStart(this), Ui.redEnd(this),
+                iconRes = R.drawable.ic_phone, top = 12
+            ) { sos() }
+        )
 
+        // Hackathon Live Demo Lab card (only visible when Demo mode is ON)
+        if (demoOn) {
+            val (dc, di) = Ui.card(
+                this,
+                fill = Ui.indigoSoft(this),
+                stroke = Ui.indigo(this),
+                padH = 16, padV = 14, top = 12
+            ) { nav("demo", TransitionKind.FORWARD) }
+            val dr = Ui.row(this, 0)
+            val icon = Ui.squircleBadge(this, R.drawable.ic_play, Color.WHITE, Ui.indigo(this), 44)
+            (icon.layoutParams as LinearLayout.LayoutParams).marginEnd = Ui.dp(this, 14)
+            dr.addView(icon)
+            val dt = Ui.col(this)
+            dt.addView(Ui.text(this, "Hackathon Demo Lab", 15.5f, Ui.ink(this), bold = true))
+            dt.addView(Ui.text(this, "Test every scam warning without SIM or UPI", 12.5f, Ui.muted(this), top = 2))
+            dr.addView(dt)
+            dr.addView(Ui.statusPill(this, "Open", Color.WHITE, Ui.indigo(this)))
+            di.addView(dr)
+            add(dc)
+        }
+
+        // Quick setup card if essential permissions or guardian missing
+        if (missingEssential > 0 || gs.isEmpty()) {
+            val doneSteps = (if (missingEssential == 0) 1 else 0) + (if (gs.isNotEmpty()) 1 else 0)
+            val (sc, si) = Ui.card(this, fill = Ui.amberSoft(this), stroke = Ui.amber(this), elevationDp = 0, top = 12)
+            si.addView(Ui.text(this, "Finish quick setup · $doneSteps of 2", 15.5f, Ui.ink(this), bold = true))
+            si.addView(Ui.progress(this, doneSteps / 2f, Ui.amber(this), 0x33D97706, top = 8))
             if (missingEssential > 0) {
                 si.addView(
                     Ui.primaryButton(
                         this,
                         "Allow $missingEssential essential permission${if (missingEssential == 1) "" else "s"}",
-                        fill = Ui.amber(this),
-                        fg = Ui.onAmber(this),
-                        top = 12
+                        fill = Ui.amber(this), fg = Ui.onAmber(this), top = 12
                     ) { startGuidedFlow() }
                 )
             }
@@ -957,71 +962,70 @@ class MainActivity : AppCompatActivity() {
             add(sc)
         }
 
-        // Clear SOS button for stressful moments
-        add(
-            Ui.primaryButton(
-                this, "SOS — Alert & call my family",
-                fill = Ui.red(this), fg = Ui.onRed(this),
-                iconRes = R.drawable.ic_phone, top = 14
-            ) { sos() }
-        )
+        // Expressive 2-column Bento Grid
+        add(Ui.sectionTitle(this, "Controls", top = 20))
 
-        // Clean quick shortcuts list
-        add(Ui.sectionTitle(this, "Quick actions", top = 22))
-        val (qc, qi) = Ui.card(this, padH = 0, padV = 4, top = 0)
-        qi.addView(
-            Ui.listRow(
-                this, R.drawable.ic_users, Ui.primary(this), Ui.primarySoft(this),
-                "Family guardians",
-                if (gs.isEmpty()) "Add someone you trust" else "${gs.size} added",
-                badgeText = if (gs.isEmpty()) "Needed" else null,
-                badgeFg = Ui.amber(this), badgeBg = Ui.amberSoft(this)
-            ) { nav("family", TransitionKind.FADE) }
-        )
-        qi.addView(Ui.divider(this, 70))
-        val overlayOk = Settings.canDrawOverlays(this)
-        qi.addView(
-            Ui.listRow(
-                this, R.drawable.ic_warning,
-                if (overlayOk) Ui.safe(this) else Ui.amber(this),
-                if (overlayOk) Ui.safeSoft(this) else Ui.amberSoft(this),
-                "Floating call warning",
-                if (overlayOk) "Shows over payment & remote apps" else "Tap to enable overlay banner",
-                badgeText = if (overlayOk) "On" else "Off",
-                badgeFg = if (overlayOk) Ui.safe(this) else Ui.amber(this),
-                badgeBg = if (overlayOk) Ui.safeSoft(this) else Ui.amberSoft(this)
-            ) {
-                if (overlayOk) previewOverlayBanner() else startGuidedFlow()
-            }
-        )
-        qi.addView(Ui.divider(this, 70))
-        qi.addView(
-            Ui.listRow(
+        val tGuardians = Ui.bentoTile(
+            this, R.drawable.ic_users, Ui.primary(this), Ui.primarySoft(this),
+            "Guardians", if (gs.isEmpty()) "Add family" else "${gs.size} saved",
+            badgeText = if (gs.isEmpty()) "Needed" else "${gs.size}",
+            badgeFg = if (gs.isEmpty()) Ui.amber(this) else Ui.primary(this),
+            badgeBg = if (gs.isEmpty()) Ui.amberSoft(this) else Ui.primarySoft(this)
+        ) { nav("family", TransitionKind.FADE) }
+
+        val tOverlay = Ui.bentoTile(
+            this, R.drawable.ic_warning,
+            if (overlayOk) Ui.safe(this) else Ui.amber(this),
+            if (overlayOk) Ui.safeSoft(this) else Ui.amberSoft(this),
+            "Floating banner", if (overlayOk) "Tap to preview" else "Enable overlay",
+            badgeText = if (overlayOk) "On" else "Off",
+            badgeFg = if (overlayOk) Ui.safe(this) else Ui.amber(this),
+            badgeBg = if (overlayOk) Ui.safeSoft(this) else Ui.amberSoft(this)
+        ) { if (overlayOk) previewOverlayBanner() else startGuidedFlow() }
+
+        val tPerms = Ui.bentoTile(
+            this, R.drawable.ic_check,
+            if (missingEssential == 0) Ui.safe(this) else Ui.amber(this),
+            if (missingEssential == 0) Ui.safeSoft(this) else Ui.amberSoft(this),
+            "Permissions", if (missingEssential == 0) "Ready to guard" else "$missingEssential left",
+            badgeText = if (missingEssential == 0) "All set" else "Setup",
+            badgeFg = if (missingEssential == 0) Ui.safe(this) else Ui.amber(this),
+            badgeBg = if (missingEssential == 0) Ui.safeSoft(this) else Ui.amberSoft(this)
+        ) { nav("perms", TransitionKind.FORWARD) }
+
+        val tTest = if (demoOn) {
+            Ui.bentoTile(
+                this, R.drawable.ic_play, Ui.indigo(this), Ui.indigoSoft(this),
+                "Demo Lab", "Run live scenarios",
+                badgeText = "Try", badgeFg = Ui.indigo(this), badgeBg = Ui.indigoSoft(this)
+            ) { nav("demo", TransitionKind.FORWARD) }
+        } else {
+            Ui.bentoTile(
                 this, R.drawable.ic_msg, Ui.primary(this), Ui.primarySoft(this),
-                "Send a test SMS",
-                "Check that your guardians receive alerts"
+                "Test alert", "Send sample SMS"
             ) { testSms() }
-        )
-        add(qc)
+        }
+
+        add(Ui.bentoRow(this, tGuardians, tOverlay, top = 0))
+        add(Ui.bentoRow(this, tPerms, tTest, top = 12))
 
         add(
             Ui.text(
                 this,
-                if (Prefs.demo(this)) "Demo mode is on (1-minute call rule). Change it in Account."
-                else "S.P.D never records calls or reads personal chats.",
-                12.5f, Ui.muted(this), top = 14
+                "Privacy first: S.P.D never records calls or reads your chats.",
+                12.5f, Ui.muted(this), top = 18
             ).apply { gravity = Gravity.CENTER_HORIZONTAL }
         )
     }
 
     private fun previewOverlayBanner() {
         val i = Intent(this, InterventionActivity::class.java)
-            .putExtra("app", "Demo payment app")
+            .putExtra("app", "Google Pay (Demo)")
             .putExtra("kind", 0)
         OverlayBanner.show(
             this,
             "Floating warning active",
-            "This banner appears over apps during risky calls.",
+            "Appears over apps during risky scam calls.",
             urgent = false,
             target = i,
             autoHideMs = 6000L
@@ -1032,102 +1036,247 @@ class MainActivity : AppCompatActivity() {
     private fun updateSignalChips() {
         if (signalChips.size < 4) return
         val call = Engine.onCall()
-        Ui.setSignalChip(signalChips[0], call && Engine.minutes() >= Prefs.thresholdMinutes(this))
-        Ui.setSignalChip(signalChips[1], call && Engine.paymentDuringCall)
-        Ui.setSignalChip(signalChips[2], call && Engine.otpDuringCall)
-        Ui.setSignalChip(signalChips[3], call && (Engine.remoteDuringCall || Engine.shareDuringCall), urgent = true)
+        Ui.setGlassChip(signalChips[0], call && Engine.minutes() >= Prefs.thresholdMinutes(this))
+        Ui.setGlassChip(signalChips[1], call && Engine.paymentDuringCall)
+        Ui.setGlassChip(signalChips[2], call && Engine.otpDuringCall)
+        Ui.setGlassChip(signalChips[3], call && (Engine.remoteDuringCall || Engine.shareDuringCall), urgent = true)
     }
 
     private fun liveStatusText(): String {
         if (!isVictim()) return ""
         if (!Prefs.enabled(this) || Prefs.fakeOff(this)) return "Tap below to resume call & payment safety."
-        if (!Engine.onCall()) return "Watching quietly. No call active right now."
+        if (!Engine.onCall()) return "Watching quietly · No active call"
         val m = Engine.minutes()
         val mins = m.toInt()
         val secs = ((m - mins) * 60).toInt()
-        return "On a call · ${mins}m ${secs}s" +
+        val tag = if (Engine.demoCallActive) " (Demo)" else ""
+        return "On a call · ${mins}m ${secs.toString().padStart(2, '0')}s$tag" +
             if (Engine.alertSent || Engine.remoteDuringCall || Engine.shareDuringCall) " · Family alerted" else ""
     }
 
-    // ------------------------------------------------------------------ GUARDIAN: Home tab
+    // ------------------------------------------------------------------ DEMO LAB (No SIM / No UPI needed!)
+
+    private fun demoStatusLine(): String {
+        if (!Engine.onCall()) return "Idle · Tap step 1 below to begin"
+        val m = Engine.minutes().toInt()
+        val signals = buildList {
+            if (m >= Prefs.thresholdMinutes(this@MainActivity)) add("Long call")
+            if (Engine.paymentDuringCall) add(Engine.lastApp.ifBlank { "Payment" })
+            if (Engine.otpDuringCall) add("OTP")
+            if (Engine.shareDuringCall) add("Screen share")
+            if (Engine.remoteDuringCall) add("Remote app")
+        }
+        return "Active call · ${m}m" + if (signals.isEmpty()) "" else " · " + signals.joinToString(" + ")
+    }
+
+    private fun demoPage() {
+        setHeader("Demo Lab", backTo = "home")
+
+        // Live simulator status hero
+        val (hero, hi) = Ui.heroCard(this, Ui.primaryDeep(this), Ui.indigo(this), padH = 20, padV = 18, top = 6)
+        val topRow = Ui.row(this, 0)
+        val (badge, dot) = Ui.glassBadge(this, "SURAKSHA HACKATHON MODE", Color.parseColor("#A5F3FC"))
+        dot?.let { anims.add(Ui.pulseDot(it)) }
+        topRow.addView(badge)
+        hi.addView(topRow)
+        hi.addView(Ui.display(this, "Live Scam Simulator", top = 12))
+        val st = Ui.numeric(this, demoStatusLine(), 13.5f, 0xE6FFFFFF.toInt(), bold = false, top = 4)
+        demoStatusText = st
+        hi.addView(st)
+        hi.addView(Ui.glassButton(this, "Reset simulation", iconRes = R.drawable.ic_close, top = 14) {
+            Engine.clearSimulation(this)
+            toast("Simulation cleared")
+            build(withAnim = false, transition = TransitionKind.NONE)
+        })
+        add(hero)
+
+        add(Ui.sectionTitle(this, "Trigger victim phone scenarios", top = 20))
+        val (sc, si) = Ui.card(this, padH = 0, padV = 4, top = 0)
+        val steps = listOf(
+            Triple(R.drawable.ic_phone, "1. Start 32-minute scam call", "Sets the live call timer past the threshold") to {
+                Engine.simulateLongCall(this, 32)
+                toast("32-minute call started")
+                build(withAnim = false, transition = TransitionKind.NONE)
+            },
+            Triple(R.drawable.ic_warning, "2. Open Google Pay during call", "Shows floating banner + FLAG_SECURE pause screen") to {
+                Engine.simulatePaymentApp(this, "Google Pay")
+            },
+            Triple(R.drawable.ic_msg, "3. Bank OTP SMS arrives", "Lights all 3 signals & logs guardian SMS alert") to {
+                Engine.simulateOtp(this)
+                toast("Coercion alert triggered! Check Simulated SMS below.")
+                build(withAnim = false, transition = TransitionKind.NONE)
+            },
+            Triple(R.drawable.ic_cast, "4. Screen share on WhatsApp", "Triggers instant red stop warning & family alert") to {
+                Engine.simulateScreenShare(this, "WhatsApp", isRemoteApp = false)
+            },
+            Triple(R.drawable.ic_lock, "5. Open AnyDesk remote app", "Triggers red remote-control warning") to {
+                Engine.simulateScreenShare(this, "AnyDesk", isRemoteApp = true)
+            }
+        )
+        steps.forEachIndexed { idx, pair ->
+            if (idx > 0) si.addView(Ui.divider(this, 70))
+            val tint = if (idx >= 3) Ui.red(this) else if (idx == 1) Ui.amber(this) else Ui.primary(this)
+            val tintBg = if (idx >= 3) Ui.redSoft(this) else if (idx == 1) Ui.amberSoft(this) else Ui.primarySoft(this)
+            si.addView(Ui.listRow(this, pair.first.first, tint, tintBg, pair.first.second, pair.first.third) {
+                pair.second()
+            })
+        }
+        add(sc)
+
+        add(Ui.sectionTitle(this, "Preview guardian phone (no second phone)", top = 20))
+        val (gc, gi) = Ui.card(this, padH = 0, padV = 4, top = 0)
+        gi.addView(
+            Ui.listRow(
+                this, R.drawable.ic_bell, Ui.red(this), Ui.redSoft(this),
+                "Coercion Alert screen", "Opens full-screen alert with 15s auto-call countdown"
+            ) {
+                val msg = Messenger.text(this, "ALERT", 32, "Google Pay")
+                Prefs.addAlert(this, "ALERT", msg)
+                startActivity(
+                    Intent(this, AlertActivity::class.java)
+                        .putExtra("type", "ALERT")
+                        .putExtra("body", msg)
+                        .putExtra("code", "")
+                )
+            }
+        )
+        gi.addView(Ui.divider(this, 70))
+        gi.addView(
+            Ui.listRow(
+                this, R.drawable.ic_check, Ui.primary(this), Ui.primarySoft(this),
+                "Payment Approval request", "Shows Block / Approve buttons on guardian phone"
+            ) {
+                val code = Crypto.approvalCode()
+                val msg = Messenger.text(this, "APPROVE_REQ", 32, "Google Pay", code)
+                Prefs.addAlert(this, "APPROVE_REQ", msg)
+                startActivity(
+                    Intent(this, AlertActivity::class.java)
+                        .putExtra("type", "APPROVE_REQ")
+                        .putExtra("body", msg)
+                        .putExtra("code", code)
+                )
+            }
+        )
+        add(gc)
+
+        // Quick simulate guardian SMS replies
+        add(Ui.sectionTitle(this, "Simulate family SMS reply", top = 20))
+        val rRow = Ui.row(this, 0)
+        val yesBtn = Ui.primaryButton(this, "Family: YES", fill = Ui.safe(this), fg = Ui.onSafe(this), top = 0) {
+            Engine.onApproval(this, true, "Rahul (Demo)")
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = Ui.dp(this@MainActivity, 6)
+            }
+        }
+        val noBtn = Ui.primaryButton(this, "Family: NO", fill = Ui.red(this), fg = Ui.onRed(this), top = 0) {
+            Engine.onApproval(this, false, "Rahul (Demo)")
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = Ui.dp(this@MainActivity, 6)
+            }
+        }
+        rRow.addView(yesBtn); rRow.addView(noBtn)
+        add(rRow)
+
+        // Simulated SMS outbox so judges can read every alert without a SIM card
+        add(Ui.sectionTitle(this, "Simulated SMS outbox (no SIM needed)", top = 20))
+        val logSnapshot = synchronized(Messenger.demoLog) { Messenger.demoLog.toList() }
+        if (logSnapshot.isEmpty()) {
+            val (ec, ei) = Ui.card(this, top = 0)
+            ei.addView(Ui.text(this, "No demo events yet", 15f, Ui.ink(this), bold = true))
+            ei.addView(Ui.text(this, "Trigger any step above to see the exact SMS alert S.P.D sends to family members.", 13f, Ui.muted(this), top = 3))
+            add(ec)
+        } else {
+            val fmt = SimpleDateFormat("h:mm:ss a", Locale.getDefault())
+            logSnapshot.take(8).forEach { entry ->
+                val isUrgent = entry.second in setOf("ALERT", "SHARE", "REMOTE", "DURESS", "SOS")
+                val accent = if (isUrgent) Ui.red(this) else Ui.primary(this)
+                val soft = if (isUrgent) Ui.redSoft(this) else Ui.primarySoft(this)
+                val (lc, li) = Ui.card(this, padH = 16, padV = 12, top = 8)
+                val lr = Ui.row(this, 0)
+                lr.addView(Ui.statusPill(this, entry.second, accent, soft))
+                lr.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(0, 1, 1f) })
+                lr.addView(Ui.numeric(this, fmt.format(Date(entry.first)), 11.5f, Ui.muted(this), bold = false).apply {
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                })
+                li.addView(lr)
+                li.addView(Ui.text(this, entry.third, 13f, Ui.ink(this), top = 6))
+                add(lc)
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ GUARDIAN: Home
 
     private fun guardianHome() {
-        setHeader("S.P.D Guardian", showBrand = true)
+        setHeader("Guardian", showBrand = true)
         val linked = Prefs.victimPhone(this).isNotEmpty()
         val who = Prefs.victimName(this).ifBlank { "your family member" }
         val missing = essentialMissingCount()
 
-        val (hero, hi) = Ui.card(
+        val (hero, hi) = Ui.heroCard(
             this,
-            fill = if (linked) Ui.primarySoft(this) else Ui.amberSoft(this),
-            stroke = if (linked) Ui.primary(this) else Ui.amber(this),
-            padH = 18, padV = 18, top = 8
+            if (linked) Ui.primaryDeep(this) else Ui.amberStart(this),
+            if (linked) Ui.indigo(this) else Ui.amberEnd(this),
+            padH = 20, padV = 20, top = 6
         )
-        val head = Ui.row(this, 0)
-        val (orb, halo) = Ui.statusOrb(
+        val (badge, dot) = Ui.glassBadge(
             this,
-            R.drawable.ic_users,
-            if (linked) Ui.primary(this) else Ui.amber(this),
-            Ui.surface(this),
-            64
+            if (linked) "WATCHING LIVE" else "SETUP NEEDED",
+            if (linked) Color.parseColor("#A7F3D0") else Color.parseColor("#FEF08A")
         )
-        if (linked) anims.add(Ui.gentleHalo(halo))
-        (orb.layoutParams as LinearLayout.LayoutParams).marginEnd = Ui.dp(this, 14)
-        head.addView(orb)
-
-        val t = Ui.col(this)
-        t.addView(
+        if (linked && dot != null) anims.add(Ui.pulseDot(dot))
+        hi.addView(badge)
+        hi.addView(Ui.display(this, if (linked) "Watching over $who" else "Link a family member", top = 14))
+        hi.addView(
             Ui.text(
                 this,
-                if (linked) "Watching over $who" else "Link a family member",
-                20f,
-                if (linked) Ui.primary(this) else Ui.ink(this),
-                bold = true
-            )
-        )
-        t.addView(
-            Ui.text(
-                this,
-                if (linked) "Urgent SMS alerts from ${Prefs.victimPhone(this)} open full screen."
+                if (linked) "Urgent SMS alerts from ${Prefs.victimPhone(this)} open full screen here."
                 else "Add the phone number of the person you protect.",
-                13.5f, Ui.muted(this), top = 2
+                14f, 0xE6FFFFFF.toInt(), top = 4
             )
         )
-        head.addView(t)
-        hi.addView(head)
         if (linked) {
             hi.addView(
-                Ui.primaryButton(this, "Call $who now", iconRes = R.drawable.ic_phone, top = 14) {
-                    call(Prefs.victimPhone(this))
-                }
+                Ui.glassButton(
+                    this, "Call $who now", solidWhite = true,
+                    textColor = Ui.primaryDeep(this), iconRes = R.drawable.ic_phone, top = 16
+                ) { call(Prefs.victimPhone(this)) }
             )
         } else {
             hi.addView(
-                Ui.primaryButton(
-                    this, "Add person I protect",
-                    fill = Ui.amber(this), fg = Ui.onAmber(this), top = 14
+                Ui.glassButton(
+                    this, "Add person I protect", solidWhite = true,
+                    textColor = Color.parseColor("#92400E"), iconRes = R.drawable.ic_add, top = 16
                 ) { nav("person", TransitionKind.FORWARD) }
             )
         }
         add(hero)
 
         if (missing > 0) {
-            val (pc, pi) = Ui.card(this, fill = Ui.amberSoft(this), stroke = Ui.amber(this), top = 12)
+            val (pc, pi) = Ui.card(this, fill = Ui.amberSoft(this), stroke = Ui.amber(this), elevationDp = 0, top = 12)
             pi.addView(Ui.text(this, "$missing essential permission${if (missing == 1) "" else "s"} needed", 15.5f, Ui.ink(this), bold = true))
             pi.addView(Ui.text(this, "Allow them so urgent alerts wake your screen right away.", 13f, Ui.muted(this), top = 2))
-            pi.addView(
-                Ui.primaryButton(this, "Allow automatically", fill = Ui.amber(this), fg = Ui.onAmber(this), top = 10) {
-                    startGuidedFlow()
-                }
-            )
+            pi.addView(Ui.primaryButton(this, "Allow automatically", fill = Ui.amber(this), fg = Ui.onAmber(this), top = 10) {
+                startGuidedFlow()
+            })
             add(pc)
         }
 
-        add(Ui.sectionTitle(this, "Recent alerts", top = 22))
+        if (Prefs.demo(this)) {
+            add(
+                Ui.outlinedButton(this, "Preview sample urgent alert (Demo)", fg = Ui.primary(this), stroke = Ui.primary(this), iconRes = R.drawable.ic_play, top = 12) {
+                    nav("demo", TransitionKind.FORWARD)
+                }
+            )
+        }
+
+        add(Ui.sectionTitle(this, "Recent alerts", top = 20))
         val alerts = Prefs.alerts(this)
         if (alerts.isEmpty()) {
             val (ec, ei) = Ui.card(this, top = 0)
-            ei.addView(Ui.text(this, "No alerts yet", 15.5f, Ui.ink(this), medium = true))
+            ei.addView(Ui.text(this, "No alerts yet", 15.5f, Ui.ink(this), bold = true))
             ei.addView(Ui.text(this, "You will only hear from S.P.D if $who may be on a scam call.", 13.5f, Ui.muted(this), top = 4))
             add(ec)
         } else {
@@ -1145,11 +1294,11 @@ class MainActivity : AppCompatActivity() {
                     isWarn -> Ui.amberSoft(this)
                     else -> Ui.primarySoft(this)
                 }
-                val (c, ci) = Ui.card(this, stroke = if (isUrgent) Ui.red(this) else Ui.outline(this), top = 8)
+                val (c, ci) = Ui.card(this, stroke = if (isUrgent) Ui.red(this) else Color.TRANSPARENT, top = 8)
                 val r = Ui.row(this, 0)
                 r.addView(Ui.statusPill(this, AlertActivity.titleFor(a.second), accent, accentBg))
                 r.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(0, 1, 1f) })
-                r.addView(Ui.text(this, fmt.format(Date(a.first)), 12f, Ui.muted(this)).apply {
+                r.addView(Ui.numeric(this, fmt.format(Date(a.first)), 12f, Ui.muted(this), bold = false).apply {
                     layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 })
                 ci.addView(r)
@@ -1181,20 +1330,20 @@ class MainActivity : AppCompatActivity() {
 
         if (isVictim()) {
             val shareOn = notifAccess()
-            gi.addView(Ui.divider(this, 70))
+            gi.addView(Ui.divider(this, 72))
             gi.addView(
                 Ui.listRow(
                     this, R.drawable.ic_cast,
                     if (shareOn) Ui.safe(this) else Ui.primary(this),
                     if (shareOn) Ui.safeSoft(this) else Ui.primarySoft(this),
                     "Screen-share shield",
-                    if (shareOn) "Watching video calls" else "Optional · Detect WhatsApp/Meet share",
+                    if (shareOn) "Watching video calls" else "Optional · WhatsApp, Meet, Zoom",
                     badgeText = if (shareOn) "On" else "Optional",
                     badgeFg = if (shareOn) Ui.safe(this) else Ui.muted(this),
                     badgeBg = if (shareOn) Ui.safeSoft(this) else Ui.surfaceVar(this)
                 ) { nav("shield", TransitionKind.FORWARD) }
             )
-            gi.addView(Ui.divider(this, 70))
+            gi.addView(Ui.divider(this, 72))
             gi.addView(
                 Ui.listRow(
                     this, R.drawable.ic_lock, Ui.primary(this), Ui.primarySoft(this),
@@ -1204,7 +1353,7 @@ class MainActivity : AppCompatActivity() {
             )
         } else {
             val linked = Prefs.victimPhone(this).isNotEmpty()
-            gi.addView(Ui.divider(this, 70))
+            gi.addView(Ui.divider(this, 72))
             gi.addView(
                 Ui.listRow(
                     this, R.drawable.ic_users, Ui.primary(this), Ui.primarySoft(this),
@@ -1213,7 +1362,17 @@ class MainActivity : AppCompatActivity() {
                 ) { nav("person", TransitionKind.FORWARD) }
             )
         }
-        gi.addView(Ui.divider(this, 70))
+
+        gi.addView(Ui.divider(this, 72))
+        gi.addView(
+            Ui.listRow(
+                this, R.drawable.ic_play, Ui.indigo(this), Ui.indigoSoft(this),
+                "Demo Lab",
+                "Simulate scam calls without SIM or payment app"
+            ) { nav("demo", TransitionKind.FORWARD) }
+        )
+
+        gi.addView(Ui.divider(this, 72))
         gi.addView(
             Ui.listRow(
                 this, R.drawable.ic_info, Ui.primary(this), Ui.primarySoft(this),
@@ -1231,46 +1390,43 @@ class MainActivity : AppCompatActivity() {
 
     private fun accountTab() {
         setHeader("Account")
-        val (pc, pi) = Ui.card(this, padH = 18, padV = 16, top = 8)
+        val (pc, pi) = Ui.card(this, padH = 18, padV = 18, top = 8)
         val row = Ui.row(this, 0)
         val av = Ui.avatar(this, Prefs.name(this).take(1).uppercase().ifBlank { "S" }, Ui.onPrimary(this), Ui.primary(this), 56)
         (av.layoutParams as LinearLayout.LayoutParams).marginEnd = Ui.dp(this, 14)
         row.addView(av)
         val info = Ui.col(this)
         info.addView(Ui.text(this, Prefs.name(this), 19f, Ui.ink(this), bold = true))
-        info.addView(Ui.text(this, Prefs.phone(this), 14f, Ui.muted(this), top = 2))
+        info.addView(Ui.numeric(this, Prefs.phone(this), 14f, Ui.muted(this), bold = false, top = 2))
         row.addView(info)
-        row.addView(
-            Ui.statusPill(
-                this,
-                if (isVictim()) "Protected" else "Guardian",
-                Ui.primary(this),
-                Ui.primarySoft(this)
-            )
-        )
+        row.addView(Ui.statusPill(this, if (isVictim()) "Protected" else "Guardian", Ui.primary(this), Ui.primarySoft(this)))
         pi.addView(row)
         pi.addView(Ui.outlinedButton(this, "Edit profile", top = 14) { nav("profile", TransitionKind.FORWARD) })
         add(pc)
 
-        if (isVictim()) {
-            add(Ui.sectionTitle(this, "Preferences", top = 22))
-            val (sc, si) = Ui.card(this, padH = 16, padV = 14, top = 0)
-            val sr = Ui.row(this, 0)
-            val st = Ui.col(this)
-            st.addView(Ui.text(this, "Demo mode", 15.5f, Ui.ink(this), medium = true))
-            st.addView(Ui.text(this, "Pause screen triggers after 1 min instead of 30 min, and new guardians activate instantly.", 13f, Ui.muted(this), top = 2))
-            sr.addView(st)
-            sr.addView(MaterialSwitch(this).apply {
-                isChecked = Prefs.demo(this@MainActivity)
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { marginStart = Ui.dp(this@MainActivity, 10) }
-                setOnCheckedChangeListener { _, checked -> Prefs.setDemo(this@MainActivity, checked) }
-            })
-            si.addView(sr)
-            add(sc)
-        }
+        add(Ui.sectionTitle(this, "Preferences", top = 22))
+        val (sc, si) = Ui.card(this, padH = 16, padV = 14, top = 0)
+        val sr = Ui.row(this, 0)
+        val st = Ui.col(this)
+        st.addView(Ui.text(this, "Demo mode", 15.5f, Ui.ink(this), bold = true))
+        st.addView(
+            Ui.text(
+                this,
+                "Enables Demo Lab, 1-minute call rule, and instant guardian activation for Suraksha Hackathon.",
+                13f, Ui.muted(this), top = 2
+            )
+        )
+        sr.addView(st)
+        sr.addView(MaterialSwitch(this).apply {
+            isChecked = Prefs.demo(this@MainActivity)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { marginStart = Ui.dp(this@MainActivity, 10) }
+            setOnCheckedChangeListener { _, checked -> Prefs.setDemo(this@MainActivity, checked) }
+        })
+        si.addView(sr)
+        add(sc)
 
         add(Ui.sectionTitle(this, "Session", top = 22))
         val (ac, ai) = Ui.card(this, padH = 0, padV = 4, top = 0)
@@ -1280,7 +1436,7 @@ class MainActivity : AppCompatActivity() {
                 "Lock app", "Require PIN to open S.P.D again"
             ) { logout() }
         )
-        ai.addView(Ui.divider(this, 70))
+        ai.addView(Ui.divider(this, 72))
         ai.addView(
             Ui.listRow(
                 this, R.drawable.ic_warning, Ui.red(this), Ui.redSoft(this),
@@ -1289,7 +1445,7 @@ class MainActivity : AppCompatActivity() {
             ) { if (isVictim()) resetWithPin() else forgotPin() }
         )
         add(ac)
-        add(Ui.text(this, "S.P.D v2.0 · Everything stays on this phone.", 12.5f, Ui.muted(this), top = 16).apply {
+        add(Ui.text(this, "S.P.D v2.0 · Private on-device protection.", 12.5f, Ui.muted(this), top = 16).apply {
             gravity = Gravity.CENTER_HORIZONTAL
         })
     }
@@ -1308,13 +1464,13 @@ class MainActivity : AppCompatActivity() {
         val gs = Prefs.guardians(this)
         if (gs.isEmpty()) {
             val (ec, ei) = Ui.card(this, top = 14)
-            ei.addView(Ui.text(this, "No guardians added yet", 16f, Ui.ink(this), medium = true))
+            ei.addView(Ui.text(this, "No guardians added yet", 16f, Ui.ink(this), bold = true))
             ei.addView(Ui.text(this, "Add at least one trusted family member so someone is alerted if you need help.", 13.5f, Ui.muted(this), top = 4))
             add(ec)
         } else {
             val (lc, li) = Ui.card(this, padH = 0, padV = 4, top = 14)
             gs.forEachIndexed { idx, g ->
-                if (idx > 0) li.addView(Ui.divider(this, 70))
+                if (idx > 0) li.addView(Ui.divider(this, 72))
                 val pending = g.activeAt > System.currentTimeMillis()
                 val r = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
@@ -1330,8 +1486,8 @@ class MainActivity : AppCompatActivity() {
                 (av.layoutParams as LinearLayout.LayoutParams).marginEnd = Ui.dp(this, 14)
                 r.addView(av)
                 val t = Ui.col(this)
-                t.addView(Ui.text(this, g.name, 16f, Ui.ink(this), medium = true))
-                t.addView(Ui.text(this, g.phone + if (pending) " · Active in 24h" else "", 13f, if (pending) Ui.amber(this) else Ui.muted(this), top = 2))
+                t.addView(Ui.text(this, g.name, 16f, Ui.ink(this), bold = true))
+                t.addView(Ui.numeric(this, g.phone + if (pending) " · Active in 24h" else "", 13f, if (pending) Ui.amber(this) else Ui.muted(this), bold = false, top = 2))
                 r.addView(t)
                 r.addView(Ui.smallPillButton(this, "Remove", fg = Ui.red(this), fill = Ui.redSoft(this)) {
                     removeGuardianDialog(g)
@@ -1341,7 +1497,9 @@ class MainActivity : AppCompatActivity() {
             add(lc)
         }
 
-        add(Ui.primaryButton(this, "Add family member", iconRes = R.drawable.ic_add, top = 16) { addGuardianDialog() })
+        add(Ui.gradientButton(this, "Add family member", Ui.primary(this), Ui.indigo(this), iconRes = R.drawable.ic_add, top = 16) {
+            addGuardianDialog()
+        })
         if (gs.isNotEmpty()) {
             add(Ui.outlinedButton(this, "Send test SMS", iconRes = R.drawable.ic_msg, top = 10) { testSms() })
         }
@@ -1354,7 +1512,7 @@ class MainActivity : AppCompatActivity() {
         i1.addView(Ui.text(this, "Unlocks S.P.D, pauses protection, and lets you remove guardians.", 13.5f, Ui.muted(this), top = 4))
         add(c1)
 
-        val (c2, i2) = Ui.card(this, fill = Ui.amberSoft(this), stroke = Ui.amber(this), top = 12)
+        val (c2, i2) = Ui.card(this, fill = Ui.amberSoft(this), stroke = Ui.amber(this), elevationDp = 0, top = 12)
         i2.addView(Ui.text(this, "Duress PIN", 16f, Ui.amber(this), bold = true))
         i2.addView(
             Ui.text(
@@ -1365,7 +1523,7 @@ class MainActivity : AppCompatActivity() {
         )
         add(c2)
 
-        add(Ui.primaryButton(this, "Change PINs", top = 16) {
+        add(Ui.gradientButton(this, "Change PINs", Ui.primary(this), Ui.indigo(this), top = 16) {
             askPin("Enter your current PIN") { r ->
                 when (r) {
                     1 -> setPinsDialog()
@@ -1379,43 +1537,34 @@ class MainActivity : AppCompatActivity() {
     private fun shieldPage() {
         setHeader("Screen-share shield", backTo = "safety")
         val ok = notifAccess()
-        val (c, ci) = Ui.card(
+        val (hero, hi) = Ui.heroCard(
             this,
-            fill = if (ok) Ui.safeSoft(this) else Ui.amberSoft(this),
-            stroke = if (ok) Ui.safe(this) else Ui.amber(this),
-            top = 8
+            if (ok) Ui.safeStart(this) else Ui.amberStart(this),
+            if (ok) Ui.safeEnd(this) else Ui.amberEnd(this),
+            padH = 20, padV = 20, top = 8
         )
-        val r = Ui.row(this, 0)
-        val (orb, halo) = Ui.statusOrb(
-            this, R.drawable.ic_cast,
-            if (ok) Ui.safe(this) else Ui.amber(this),
-            Ui.surface(this), 58
-        )
-        if (ok) anims.add(Ui.gentleHalo(halo))
-        (orb.layoutParams as LinearLayout.LayoutParams).marginEnd = Ui.dp(this, 14)
-        r.addView(orb)
-        val t = Ui.col(this)
-        t.addView(Ui.text(this, if (ok) "Watching video calls" else "Optional permission off", 17f, Ui.ink(this), bold = true))
-        t.addView(
+        val (b, d) = Ui.glassBadge(this, if (ok) "ACTIVE" else "OPTIONAL", if (ok) Color.parseColor("#A7F3D0") else Color.parseColor("#FEF08A"))
+        if (ok && d != null) anims.add(Ui.pulseDot(d))
+        hi.addView(b)
+        hi.addView(Ui.display(this, if (ok) "Watching video calls" else "Turn on share watch", top = 14))
+        hi.addView(
             Ui.text(
                 this,
-                if (ok) "S.P.D checks ongoing call notifications for screen-share text."
-                else "Enable notification access to detect screen sharing in WhatsApp, Meet or Zoom.",
-                13.5f, Ui.muted(this), top = 2
+                if (ok) "Checks ongoing call notifications for screen-share wording."
+                else "Allow notification access to spot screen sharing in WhatsApp, Meet or Zoom.",
+                14f, 0xE6FFFFFF.toInt(), top = 4
             )
         )
-        r.addView(t)
-        ci.addView(r)
         if (!ok) {
-            ci.addView(
-                Ui.primaryButton(this, "Enable notification access", fill = Ui.amber(this), fg = Ui.onAmber(this), top = 14) {
+            hi.addView(
+                Ui.glassButton(this, "Enable notification access", solidWhite = true, textColor = Color.parseColor("#92400E"), top = 16) {
                     open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
                 }
             )
         }
-        add(c)
+        add(hero)
 
-        val (info, ii) = Ui.card(this, top = 12)
+        val (info, ii) = Ui.card(this, top = 14)
         ii.addView(Ui.text(this, "How it protects you", 15.5f, Ui.ink(this), bold = true))
         ii.addView(
             Ui.text(
@@ -1429,36 +1578,26 @@ class MainActivity : AppCompatActivity() {
         add(info)
     }
 
-    private fun settingsPage() {
-        accountTab()
-    }
+    private fun settingsPage() = accountTab()
 
     private fun personPage() {
         setHeader("Person I protect", backTo = "safety")
         val (c, ci) = Ui.card(this, top = 8)
-        ci.addView(
-            Ui.text(
-                this,
-                "Enter the name and 10-digit number of the person who added you as their guardian. Alerts from that number will open full screen here.",
-                13.5f, Ui.muted(this)
-            )
-        )
+        ci.addView(Ui.text(this, "Enter the name and 10-digit number of the person who added you as their guardian.", 13.5f, Ui.muted(this)))
         val (nTil, nEt) = Ui.input(this, "Their name (e.g. Mom)", initial = Prefs.victimName(this), top = 14)
         val (pTil, pEt) = Ui.input(this, "Their 10-digit mobile number", Ui.PHONE_INPUT, Prefs.victimPhone(this), maxLength = 13, top = 12)
         ci.addView(nTil)
         ci.addView(pTil)
-        ci.addView(
-            Ui.primaryButton(this, "Save", top = 16) {
-                val ph = Phone.norm(pEt.text?.toString().orEmpty())
-                if (nEt.text.isNullOrBlank()) nTil.error = "Enter their name"
-                else if (ph.length != 10) { nTil.error = null; pTil.error = "Enter a 10-digit number" }
-                else {
-                    Prefs.setVictim(this, nEt.text.toString(), ph)
-                    toast("Saved")
-                    nav("home", TransitionKind.FADE)
-                }
+        ci.addView(Ui.gradientButton(this, "Save", Ui.primary(this), Ui.indigo(this), top = 16) {
+            val ph = Phone.norm(pEt.text?.toString().orEmpty())
+            if (nEt.text.isNullOrBlank()) nTil.error = "Enter their name"
+            else if (ph.length != 10) { nTil.error = null; pTil.error = "Enter a 10-digit number" }
+            else {
+                Prefs.setVictim(this, nEt.text.toString(), ph)
+                toast("Saved")
+                nav("home", TransitionKind.FADE)
             }
-        )
+        })
         add(c)
     }
 
@@ -1469,18 +1608,16 @@ class MainActivity : AppCompatActivity() {
         val (pTil, pEt) = Ui.input(this, "Your 10-digit mobile number", Ui.PHONE_INPUT, Prefs.phone(this), maxLength = 13, top = 12)
         ci.addView(nTil)
         ci.addView(pTil)
-        ci.addView(
-            Ui.primaryButton(this, "Save changes", top = 16) {
-                val ph = Phone.norm(pEt.text?.toString().orEmpty())
-                if (nEt.text.isNullOrBlank()) nTil.error = "Enter your name"
-                else if (ph.length != 10) { nTil.error = null; pTil.error = "Enter a 10-digit number" }
-                else {
-                    Prefs.setIdentity(this, nEt.text.toString(), ph)
-                    toast("Profile updated")
-                    nav("account", TransitionKind.BACK)
-                }
+        ci.addView(Ui.gradientButton(this, "Save changes", Ui.primary(this), Ui.indigo(this), top = 16) {
+            val ph = Phone.norm(pEt.text?.toString().orEmpty())
+            if (nEt.text.isNullOrBlank()) nTil.error = "Enter your name"
+            else if (ph.length != 10) { nTil.error = null; pTil.error = "Enter a 10-digit number" }
+            else {
+                Prefs.setIdentity(this, nEt.text.toString(), ph)
+                toast("Profile updated")
+                nav("account", TransitionKind.BACK)
             }
-        )
+        })
         add(c)
     }
 
@@ -1511,7 +1648,7 @@ class MainActivity : AppCompatActivity() {
             (num.layoutParams as LinearLayout.LayoutParams).marginEnd = Ui.dp(this, 14)
             r.addView(num)
             val t = Ui.col(this)
-            t.addView(Ui.text(this, s.first, 15.5f, Ui.ink(this), medium = true))
+            t.addView(Ui.text(this, s.first, 15.5f, Ui.ink(this), bold = true))
             t.addView(Ui.text(this, s.second, 13.5f, Ui.muted(this), top = 3))
             r.addView(t)
             ci.addView(r)
@@ -1530,15 +1667,14 @@ class MainActivity : AppCompatActivity() {
             this,
             fill = if (missing == 0) Ui.safeSoft(this) else Ui.amberSoft(this),
             stroke = if (missing == 0) Ui.safe(this) else Ui.amber(this),
+            elevationDp = 0,
             top = 8
         )
         si.addView(
             Ui.text(
                 this,
                 if (missing == 0) "All essential permissions are on" else "$missing essential permission${if (missing == 1) "" else "s"} needed",
-                17f,
-                if (missing == 0) Ui.safe(this) else Ui.ink(this),
-                bold = true
+                17f, if (missing == 0) Ui.safe(this) else Ui.ink(this), bold = true
             )
         )
         si.addView(
@@ -1546,22 +1682,18 @@ class MainActivity : AppCompatActivity() {
                 this,
                 (essentials.size - missing).toFloat() / essentials.size.coerceAtLeast(1),
                 if (missing == 0) Ui.safe(this) else Ui.amber(this),
+                0x29000000,
                 top = 8
             )
         )
         if (missing > 0) {
-            si.addView(
-                Ui.primaryButton(
-                    this, "Allow missing permissions",
-                    fill = Ui.amber(this), fg = Ui.onAmber(this), top = 12
-                ) { startGuidedFlow() }
-            )
+            si.addView(Ui.primaryButton(this, "Allow missing permissions", fill = Ui.amber(this), fg = Ui.onAmber(this), top = 12) {
+                startGuidedFlow()
+            })
             if (runtimeAskedOnce && hasPermanentlyDeniedRuntime()) {
-                si.addView(
-                    Ui.textButton(this, "Open App Info if Android blocked a popup", fg = Ui.ink(this)) {
-                        open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
-                    }
-                )
+                si.addView(Ui.textButton(this, "Open App Info if Android blocked a popup", fg = Ui.ink(this)) {
+                    open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                })
             }
         }
         add(summary)
@@ -1575,7 +1707,7 @@ class MainActivity : AppCompatActivity() {
         add(
             Ui.text(
                 this,
-                "Tip: If Android shows \"Restricted setting\" on a sideloaded APK, open Settings › Apps › S.P.D › ⋮ › Allow restricted settings.",
+                "Tip: On sideloaded APKs, if Android says \"Restricted setting\", open Settings › Apps › S.P.D › ⋮ › Allow restricted settings.",
                 12.5f, Ui.muted(this), top = 14
             )
         )
@@ -1584,7 +1716,7 @@ class MainActivity : AppCompatActivity() {
     private fun buildPermGroupCard(items: List<PermItem>, isOptional: Boolean = false): View {
         val (cv, inner) = Ui.card(this, padH = 0, padV = 4, top = 0)
         items.forEachIndexed { idx, p ->
-            if (idx > 0) inner.addView(Ui.divider(this, 70))
+            if (idx > 0) inner.addView(Ui.divider(this, 72))
             val ok = p.granted()
             val iconTint = when {
                 ok -> Ui.safe(this)
@@ -1600,10 +1732,7 @@ class MainActivity : AppCompatActivity() {
                 Ui.listRow(
                     this,
                     if (ok) R.drawable.ic_check else p.iconRes,
-                    iconTint,
-                    iconBg,
-                    p.title,
-                    p.reason,
+                    iconTint, iconBg, p.title, p.reason,
                     badgeText = if (ok) "On" else if (isOptional) "Optional" else "Allow",
                     badgeFg = if (ok) Ui.safe(this) else if (isOptional) Ui.muted(this) else Ui.amber(this),
                     badgeBg = if (ok) Ui.safeSoft(this) else if (isOptional) Ui.surfaceVar(this) else Ui.amberSoft(this),
@@ -1616,7 +1745,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun granted(p: String) = ContextCompat.checkSelfPermission(this, p) == PackageManager.PERMISSION_GRANTED
-
     private fun notifAccess() = NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)
 
     private fun requiredRuntimePerms(): List<String> = buildList {
@@ -1627,27 +1755,24 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun missingRuntimePerms(): List<String> = requiredRuntimePerms().filter { !granted(it) }
-
     private fun hasPermanentlyDeniedRuntime(): Boolean =
         missingRuntimePerms().any { !ActivityCompat.shouldShowRequestPermissionRationale(this, it) }
 
     private fun essentialPermItems(): List<PermItem> = buildList {
         add(
             PermItem(
-                id = "runtime",
-                title = "SMS, Phone & Notifications",
-                reason = if (isVictim()) "Spot bank OTPs, text family and show alerts" else "Receive urgent alerts and call in one tap",
-                iconRes = R.drawable.ic_msg,
+                "runtime", "SMS, Phone & Notifications",
+                if (isVictim()) "Spot bank OTPs, text family and show alerts" else "Receive urgent alerts and call in one tap",
+                R.drawable.ic_msg,
                 granted = { missingRuntimePerms().isEmpty() },
                 request = { requestRuntimeBundle() }
             )
         )
         add(
             PermItem(
-                id = STEP_OVERLAY,
-                title = "Display over other apps",
-                reason = if (isVictim()) "Shows floating call warning & instant pause screen" else "Opens urgent alerts full screen right away",
-                iconRes = R.drawable.ic_warning,
+                STEP_OVERLAY, "Display over other apps",
+                if (isVictim()) "Shows floating call warning & instant pause screen" else "Opens urgent alerts full screen right away",
+                R.drawable.ic_warning,
                 granted = { Settings.canDrawOverlays(this@MainActivity) },
                 request = { openOverlaySettings(autoAdvance = false) }
             )
@@ -1655,10 +1780,9 @@ class MainActivity : AppCompatActivity() {
         if (isVictim()) {
             add(
                 PermItem(
-                    id = STEP_USAGE,
-                    title = "Usage access",
-                    reason = "Notices when a payment or remote-control app opens on a call",
-                    iconRes = R.drawable.ic_stat,
+                    STEP_USAGE, "Usage access",
+                    "Notices when a payment or remote-control app opens on a call",
+                    R.drawable.ic_stat,
                     granted = { hasUsageAccess() },
                     request = { openUsageSettings(autoAdvance = false) }
                 )
@@ -1670,11 +1794,9 @@ class MainActivity : AppCompatActivity() {
         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
         add(
             PermItem(
-                id = "battery",
-                title = "Unrestricted background",
-                reason = "Helps avoid missed alerts on Xiaomi, Vivo, Oppo & OnePlus",
-                iconRes = R.drawable.ic_clock,
-                optional = true,
+                "battery", "Unrestricted background",
+                "Helps avoid missed alerts on Xiaomi, Vivo, Oppo & OnePlus",
+                R.drawable.ic_clock, optional = true,
                 granted = { pm.isIgnoringBatteryOptimizations(packageName) },
                 request = { requestBatteryExemption() }
             )
@@ -1682,11 +1804,9 @@ class MainActivity : AppCompatActivity() {
         if (isVictim()) {
             add(
                 PermItem(
-                    id = "share",
-                    title = "Screen-share watch",
-                    reason = "Detects screen sharing inside WhatsApp, Meet or Zoom calls",
-                    iconRes = R.drawable.ic_cast,
-                    optional = true,
+                    "share", "Screen-share watch",
+                    "Detects screen sharing inside WhatsApp, Meet or Zoom calls",
+                    R.drawable.ic_cast, optional = true,
                     granted = { notifAccess() },
                     request = { open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
                 )
@@ -1695,20 +1815,15 @@ class MainActivity : AppCompatActivity() {
             val dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
             add(
                 PermItem(
-                    id = "admin",
-                    title = "Uninstall tamper alarm",
-                    reason = "Texts your family before S.P.D can be removed",
-                    iconRes = R.drawable.ic_lock,
-                    optional = true,
+                    "admin", "Uninstall tamper alarm",
+                    "Texts your family before S.P.D can be removed",
+                    R.drawable.ic_lock, optional = true,
                     granted = { dpm.isAdminActive(admin) },
                     request = {
                         open(
                             Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
                                 .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, admin)
-                                .putExtra(
-                                    DevicePolicyManager.EXTRA_ADD_EXPLANATION,
-                                    "Lets S.P.D warn your family before it can be uninstalled."
-                                )
+                                .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Lets S.P.D warn your family before it can be uninstalled.")
                         )
                     }
                 )
@@ -1720,19 +1835,14 @@ class MainActivity : AppCompatActivity() {
 
     private fun requestRuntimeBundle() {
         val missing = missingRuntimePerms()
-        if (missing.isEmpty()) return
-        permReq.launch(missing.toTypedArray())
+        if (missing.isNotEmpty()) permReq.launch(missing.toTypedArray())
     }
 
-    /** Launches one automatic permission prompt, then walks cleanly through any missing special access. */
     private fun startGuidedFlow() {
         guidedFlow = true
         val missingRt = missingRuntimePerms()
-        if (missingRt.isNotEmpty()) {
-            permReq.launch(missingRt.toTypedArray())
-        } else {
-            continueGuidedFlow()
-        }
+        if (missingRt.isNotEmpty()) permReq.launch(missingRt.toTypedArray())
+        else continueGuidedFlow()
     }
 
     private fun continueGuidedFlow() {
@@ -1762,14 +1872,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun openUsageSettings(autoAdvance: Boolean) {
         if (autoAdvance) waitingSpecialStep = STEP_USAGE
-        val direct = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).apply {
-            data = Uri.parse("package:$packageName")
-        }
-        try {
-            startActivity(direct)
-        } catch (_: Exception) {
-            open(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
-        }
+        val direct = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).apply { data = Uri.parse("package:$packageName") }
+        try { startActivity(direct) } catch (_: Exception) { open(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
     }
 
     @SuppressLint("BatteryLife")
@@ -1789,11 +1893,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun open(i: Intent) {
-        try {
-            startActivity(i)
-        } catch (_: Exception) {
-            toast("Open Settings and enable this permission for S.P.D")
-        }
+        try { startActivity(i) } catch (_: Exception) { toast("Open Settings and enable this permission for S.P.D") }
     }
 
     // ------------------------------------------------------------------ actions & dialogs
@@ -1805,6 +1905,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun testSms() {
         when {
+            Prefs.demo(this) && Prefs.activeGuardians(this).isEmpty() -> {
+                Messenger.recordDemo("TEST", Messenger.text(this, "TEST"))
+                toast("Demo mode: test SMS logged in Demo Lab (no SIM needed)")
+                nav("demo", TransitionKind.FORWARD)
+            }
             Prefs.activeGuardians(this).isEmpty() -> {
                 toast("Add a guardian first")
                 nav("family", TransitionKind.FADE)
@@ -1823,7 +1928,13 @@ class MainActivity : AppCompatActivity() {
     private fun sos() {
         val gs = Prefs.activeGuardians(this)
         if (gs.isEmpty()) {
-            toast("Add a guardian first")
+            if (Prefs.demo(this)) {
+                Messenger.recordDemo("SOS", Messenger.text(this, "SOS"))
+                toast("Demo SOS recorded in Demo Lab (add a guardian for real SMS/calls)")
+                nav("demo", TransitionKind.FORWARD)
+            } else {
+                toast("Add a guardian first")
+            }
             return
         }
         MaterialAlertDialogBuilder(this)
@@ -1898,17 +2009,14 @@ class MainActivity : AppCompatActivity() {
                 val a = realEt.text?.toString().orEmpty()
                 val b = duressEt.text?.toString().orEmpty()
                 if (a.length != 4 || b.length != 4 || a == b) toast("Use two different 4-digit PINs")
-                else {
-                    Prefs.setPins(this, a, b)
-                    toast("PINs updated")
-                }
+                else { Prefs.setPins(this, a, b); toast("PINs updated") }
             }
             .setNegativeButton("Cancel", null)
             .show()
     }
 
     private fun addGuardianDialog() {
-        if (!granted(Manifest.permission.SEND_SMS)) {
+        if (!granted(Manifest.permission.SEND_SMS) && !Prefs.demo(this)) {
             toast("Allow SMS permission first")
             startGuidedFlow()
             return
@@ -1932,13 +2040,20 @@ class MainActivity : AppCompatActivity() {
                     else -> {
                         val before = Prefs.activeGuardians(this)
                         val g = Prefs.addGuardian(this, nm, number)
-                        Messenger.sms(this, g.phone, Messenger.text(this, "ADDED"))
+                        if (granted(Manifest.permission.SEND_SMS)) {
+                            Messenger.sms(this, g.phone, Messenger.text(this, "ADDED"))
+                        }
+                        if (Prefs.demo(this)) {
+                            Messenger.recordDemo("ADDED", Messenger.text(this, "ADDED"))
+                        }
                         if (g.activeAt > System.currentTimeMillis()) {
                             val warn = "${Messenger.PREFIX}: ${g.name} (${g.phone}) is being added as ${Prefs.name(this)}'s guardian and will be active in 24 hours. If you did not expect this, call ${Prefs.phone(this)}."
-                            before.forEach { Messenger.sms(this, it.phone, warn) }
+                            if (granted(Manifest.permission.SEND_SMS)) {
+                                before.forEach { Messenger.sms(this, it.phone, warn) }
+                            }
                             toast("${g.name} will be active in 24 hours. Other guardians were told.")
                         } else {
-                            toast("${g.name} added and notified by SMS")
+                            toast("${g.name} added" + if (granted(Manifest.permission.SEND_SMS)) " and notified by SMS" else " (demo)")
                         }
                         build(withAnim = true, transition = TransitionKind.FADE)
                     }
@@ -1953,9 +2068,7 @@ class MainActivity : AppCompatActivity() {
             when (r) {
                 1 -> {
                     Prefs.removeGuardian(this, g.phone)
-                    if (granted(Manifest.permission.SEND_SMS)) {
-                        Messenger.sms(this, g.phone, Messenger.text(this, "REMOVED"))
-                    }
+                    if (granted(Manifest.permission.SEND_SMS)) Messenger.sms(this, g.phone, Messenger.text(this, "REMOVED"))
                     toast("${g.name} removed")
                     build(withAnim = true, transition = TransitionKind.FADE)
                 }
@@ -1980,13 +2093,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun resetAll() {
         MonitorService.stop(this)
-        OverlayBanner.hide()
+        Engine.clearSimulation(this)
         Prefs.resetAll(this)
-        unlocked = false
-        pin = ""
-        guidedFlow = false
-        waitingSpecialStep = null
-        suRole = Prefs.ROLE_VICTIM
+        unlocked = false; pin = ""; guidedFlow = false; waitingSpecialStep = null; suRole = Prefs.ROLE_VICTIM
         nav("welcome", TransitionKind.FADE)
     }
 

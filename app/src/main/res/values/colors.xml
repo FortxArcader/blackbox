@@ -1,31 +1,48 @@
 <resources>
-    <!-- Neutral surfaces (calm light mode) -->
-    <color name="spd_bg">#F5F7FA</color>
+    <!-- Neutral surfaces (crisp modern pearl backdrop, floating white cards) -->
+    <color name="spd_bg">#F2F4F9</color>
     <color name="spd_surface">#FFFFFF</color>
-    <color name="spd_surface_variant">#ECEFF4</color>
-    <color name="spd_outline">#DCE3EC</color>
-    <color name="spd_ink">#141C24</color>
-    <color name="spd_muted">#5A6776</color>
+    <color name="spd_surface_variant">#EEF2F8</color>
+    <color name="spd_outline">#E4E9F2</color>
+    <color name="spd_ink">#0F172A</color>
+    <color name="spd_muted">#64748B</color>
 
-    <!-- Primary brand (trustworthy blue) -->
-    <color name="spd_primary">#1565C0</color>
+    <!-- Primary brand (modern royal indigo-cobalt) -->
+    <color name="spd_primary">#2563EB</color>
+    <color name="spd_primary_deep">#1D4ED8</color>
     <color name="spd_on_primary">#FFFFFF</color>
-    <color name="spd_primary_container">#E6F0FC</color>
+    <color name="spd_primary_container">#EBF2FF</color>
 
-    <!-- Semantic status colors -->
-    <color name="spd_safe">#1B7F5C</color>
+    <!-- Protected / Safe (lush emerald-teal) -->
+    <color name="spd_safe">#059669</color>
+    <color name="spd_safe_start">#0F766E</color>
+    <color name="spd_safe_end">#10B981</color>
     <color name="spd_on_safe">#FFFFFF</color>
-    <color name="spd_safe_container">#E5F4EE</color>
+    <color name="spd_safe_container">#E6F7F2</color>
 
-    <color name="spd_amber">#B45309</color>
+    <!-- Paused hero gradient (refined slate) -->
+    <color name="spd_slate_start">#334155</color>
+    <color name="spd_slate_end">#475569</color>
+
+    <!-- Caution / Amber -->
+    <color name="spd_amber">#D97706</color>
+    <color name="spd_amber_start">#B45309</color>
+    <color name="spd_amber_end">#F59E0B</color>
     <color name="spd_on_amber">#FFFFFF</color>
     <color name="spd_amber_container">#FEF3DC</color>
 
-    <color name="spd_red">#C62828</color>
+    <!-- Urgent / SOS (rich crimson-coral) -->
+    <color name="spd_red">#DC2626</color>
+    <color name="spd_red_start">#B91C1C</color>
+    <color name="spd_red_end">#F43F5E</color>
     <color name="spd_on_red">#FFFFFF</color>
-    <color name="spd_red_container">#FDEAEA</color>
+    <color name="spd_red_container">#FDECEF</color>
 
-    <!-- Legacy aliases kept safe for any manifest/style reference -->
+    <!-- Demo / Accent purple-indigo -->
+    <color name="spd_indigo">#4F46E5</color>
+    <color name="spd_indigo_container">#EEF0FF</color>
+
+    <!-- Legacy aliases -->
     <color name="bg">@color/spd_bg</color>
     <color name="panel">@color/spd_surface</color>
     <color name="cyan">@color/spd_primary</color>

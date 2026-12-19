@@ -14,6 +14,20 @@ object Messenger {
     const val PREFIX = "S.P.D"
     const val APK_LINK = "https://github.com/FortxArcader/blackbox/releases/latest/download/SPD.apk"
 
+    /** In-memory log of recent alerts generated in demo mode (visible when testing without a SIM). */
+    val demoLog = ArrayList<Triple<Long, String, String>>()
+
+    fun recordDemo(type: String, msg: String) {
+        synchronized(demoLog) {
+            demoLog.add(0, Triple(System.currentTimeMillis(), type, msg))
+            while (demoLog.size > 15) demoLog.removeAt(demoLog.lastIndex)
+        }
+    }
+
+    fun clearDemoLog() {
+        synchronized(demoLog) { demoLog.clear() }
+    }
+
     @Suppress("DEPRECATION")
     fun sms(c: Context, to: String, text: String) {
         try {
@@ -58,6 +72,7 @@ object Messenger {
 
     fun toGuardians(c: Context, type: String, mins: Int = 0, app: String = "", code: String = "") {
         val msg = text(c, type, mins, app, code)
+        if (Prefs.demo(c)) recordDemo(type, msg)
         Prefs.activeGuardians(c).forEach { sms(c, it.phone, msg) }
     }
 

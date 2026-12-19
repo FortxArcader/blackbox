@@ -5,6 +5,7 @@ import android.animation.Animator
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -13,6 +14,7 @@ import android.os.Looper
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.provider.Settings
+import android.view.View
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -21,7 +23,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.google.android.material.progressindicator.LinearProgressIndicator
 
-/** Full-screen urgent alert on a guardian's phone. Serious alerts auto-call after 15 seconds. */
+/** Rich gradient full-screen alert for a guardian's phone. */
 class AlertActivity : AppCompatActivity() {
 
     companion object {
@@ -59,7 +61,7 @@ class AlertActivity : AppCompatActivity() {
     private var countdown = -1
     private var countdownView: TextView? = null
     private var countdownBar: LinearProgressIndicator? = null
-    private var haloAnim: Animator? = null
+    private var dotAnim: Animator? = null
 
     private val tickRunnable = object : Runnable {
         override fun run() {
@@ -98,13 +100,13 @@ class AlertActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        haloAnim?.cancel()
+        dotAnim?.cancel()
         handler.removeCallbacks(tickRunnable)
         super.onDestroy()
     }
 
     private fun render() {
-        haloAnim?.cancel()
+        dotAnim?.cancel()
         handler.removeCallbacks(tickRunnable)
 
         val type = intent.getStringExtra("type") ?: ""
@@ -112,16 +114,16 @@ class AlertActivity : AppCompatActivity() {
         val code = intent.getStringExtra("code") ?: ""
         val title = titleFor(type)
         val serious = type in AUTO_CALL
-        val isRed = type == "DURESS" || type == "TAMPER"
-        val accent = when {
-            isRed -> Ui.red(this)
-            serious || type == "APPROVE_REQ" -> Ui.amber(this)
-            else -> Ui.primary(this)
+        val isRed = type == "DURESS" || type == "TAMPER" || type == "ALERT"
+        val start = when {
+            isRed -> Ui.redStart(this)
+            type == "HELP" || type == "APPROVE_REQ" -> Ui.amberStart(this)
+            else -> Ui.primaryDeep(this)
         }
-        val accentSoft = when {
-            isRed -> Ui.redSoft(this)
-            serious || type == "APPROVE_REQ" -> Ui.amberSoft(this)
-            else -> Ui.primarySoft(this)
+        val end = when {
+            isRed -> Ui.redEnd(this)
+            type == "HELP" || type == "APPROVE_REQ" -> Ui.amberEnd(this)
+            else -> Ui.indigo(this)
         }
         vibrate(serious)
 
@@ -129,33 +131,25 @@ class AlertActivity : AppCompatActivity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(
-                Ui.dp(this@AlertActivity, 20),
-                Ui.dp(this@AlertActivity, 32),
-                Ui.dp(this@AlertActivity, 20),
+                Ui.dp(this@AlertActivity, 18),
+                Ui.dp(this@AlertActivity, 28),
+                Ui.dp(this@AlertActivity, 18),
                 Ui.dp(this@AlertActivity, 28)
             )
         }
 
-        val (hero, hi) = Ui.card(this, fill = accentSoft, stroke = accent, padH = 20, padV = 22, top = 0)
-        val (orb, halo) = Ui.statusOrb(
-            this,
-            if (isRed) R.drawable.ic_warning else R.drawable.ic_bell,
-            accent,
-            Ui.surface(this),
-            72
-        )
-        haloAnim = Ui.gentleHalo(halo)
-        hi.addView(orb)
-        hi.addView(Ui.space(this, 14))
-        hi.addView(Ui.statusPill(this, "S.P.D Guardian Alert", accent, Ui.surface(this)))
-        hi.addView(Ui.headline(this, title, accent, top = 10))
-        hi.addView(Ui.text(this, body, 15.5f, Ui.ink(this), top = 8))
+        val (hero, hi) = Ui.heroCard(this, start, end, padH = 22, padV = 24, top = 0)
+        val (badge, dot) = Ui.glassBadge(this, "GUARDIAN ALERT", Color.parseColor("#FEF08A"))
+        dot?.let { dotAnim = Ui.pulseDot(it) }
+        hi.addView(badge)
+        hi.addView(Ui.display(this, title, top = 16))
+        hi.addView(Ui.text(this, body, 15f, 0xF2FFFFFF.toInt(), top = 10))
 
         if (serious) {
-            val cd = Ui.text(this, "", 14f, accent, medium = true, top = 14)
+            val cd = Ui.numeric(this, "", 13.5f, Color.WHITE, bold = true, top = 16)
             countdownView = cd
             hi.addView(cd)
-            val bar = Ui.progress(this, 1f, accent, top = 6)
+            val bar = Ui.progress(this, 1f, Color.WHITE, 0x45FFFFFF, top = 8)
             countdownBar = bar
             hi.addView(bar)
             countdown = AUTO_CALL_SEC
@@ -164,32 +158,42 @@ class AlertActivity : AppCompatActivity() {
         root.addView(hero)
 
         root.addView(
-            Ui.primaryButton(
+            Ui.gradientButton(
                 this, "Call $who now",
-                fill = Ui.primary(this), fg = Ui.onPrimary(this),
+                Ui.primary(this), Ui.indigo(this),
                 iconRes = R.drawable.ic_phone, top = 18
             ) { callVictim() }
         )
 
         if (type == "APPROVE_REQ" && code.isNotEmpty()) {
             root.addView(
-                Ui.primaryButton(
+                Ui.gradientButton(
                     this, "Block this payment",
-                    fill = Ui.red(this), fg = Ui.onRed(this),
+                    Ui.redStart(this), Ui.redEnd(this),
                     iconRes = R.drawable.ic_close, top = 10
                 ) {
-                    Messenger.sms(this, Prefs.victimPhone(this), "NO $code")
-                    showDone("Payment blocked", "You told $who not to pay. Call them to make sure they are safe.", Ui.red(this), Ui.redSoft(this))
+                    val ph = Prefs.victimPhone(this)
+                    if (ph.isNotEmpty()) Messenger.sms(this, ph, "NO $code")
+                    if (Prefs.demo(this)) {
+                        Prefs.setApprovalResult(this, false, "Guardian (Demo)")
+                        Messenger.recordDemo("REPLY_NO", "Guardian replied NO to payment approval ($code).")
+                    }
+                    showDone("Payment blocked", "You told $who not to pay. Call them to check they are safe.", Ui.redStart(this), Ui.redEnd(this))
                 }
             )
             root.addView(
-                Ui.primaryButton(
+                Ui.gradientButton(
                     this, "Approve this payment",
-                    fill = Ui.safe(this), fg = Ui.onSafe(this),
+                    Ui.safeStart(this), Ui.safeEnd(this),
                     iconRes = R.drawable.ic_check, top = 10
                 ) {
-                    Messenger.sms(this, Prefs.victimPhone(this), "YES $code")
-                    showDone("Payment approved", "$who can now continue the payment.", Ui.safe(this), Ui.safeSoft(this))
+                    val ph = Prefs.victimPhone(this)
+                    if (ph.isNotEmpty()) Messenger.sms(this, ph, "YES $code")
+                    if (Prefs.demo(this)) {
+                        Prefs.setApprovalResult(this, true, "Guardian (Demo)")
+                        Messenger.recordDemo("REPLY_YES", "Guardian replied YES to payment approval ($code).")
+                    }
+                    showDone("Payment approved", "$who can now continue the payment.", Ui.safeStart(this), Ui.safeEnd(this))
                 }
             )
         }
@@ -209,13 +213,14 @@ class AlertActivity : AppCompatActivity() {
         setContentView(ScrollView(this).apply {
             setBackgroundColor(Ui.bg(this@AlertActivity))
             isVerticalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_ALWAYS
             addView(root)
         })
         Ui.slideFadeIn(hero, 0)
     }
 
-    private fun showDone(heading: String, msg: String, accent: Int, soft: Int) {
-        haloAnim?.cancel()
+    private fun showDone(heading: String, msg: String, start: Int, end: Int) {
+        dotAnim?.cancel()
         countdown = -1
         handler.removeCallbacks(tickRunnable)
         val who = Prefs.victimName(this).ifBlank { "them" }
@@ -223,21 +228,23 @@ class AlertActivity : AppCompatActivity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(
-                Ui.dp(this@AlertActivity, 20),
-                Ui.dp(this@AlertActivity, 44),
-                Ui.dp(this@AlertActivity, 20),
+                Ui.dp(this@AlertActivity, 18),
+                Ui.dp(this@AlertActivity, 40),
+                Ui.dp(this@AlertActivity, 18),
                 Ui.dp(this@AlertActivity, 28)
             )
         }
-        val (card, ci) = Ui.card(this, fill = soft, stroke = accent, padH = 20, padV = 24, top = 0)
-        val (orb, _) = Ui.statusOrb(this, R.drawable.ic_check, accent, Ui.surface(this), 68)
-        ci.addView(orb)
-        ci.addView(Ui.headline(this, heading, accent, top = 14))
-        ci.addView(Ui.text(this, msg, 15.5f, Ui.ink(this), top = 8))
-        root.addView(card)
+        val (hero, hi) = Ui.heroCard(this, start, end, padH = 22, padV = 26, top = 0)
+        val (b, _) = Ui.glassBadge(this, "SENT")
+        hi.addView(b)
+        hi.addView(Ui.display(this, heading, top = 14))
+        hi.addView(Ui.text(this, msg, 15f, 0xF2FFFFFF.toInt(), top = 8))
+        root.addView(hero)
 
         root.addView(
-            Ui.primaryButton(this, "Call $who now", iconRes = R.drawable.ic_phone, top = 18) { callVictim() }
+            Ui.gradientButton(this, "Call $who now", Ui.primary(this), Ui.indigo(this), iconRes = R.drawable.ic_phone, top = 18) {
+                callVictim()
+            }
         )
         root.addView(Ui.textButton(this, "Close", fg = Ui.muted(this), top = 6) { finish() })
 
@@ -245,6 +252,7 @@ class AlertActivity : AppCompatActivity() {
             setBackgroundColor(Ui.bg(this@AlertActivity))
             addView(root)
         })
+        Ui.slideFadeIn(hero, 0)
     }
 
     private fun callVictim() {

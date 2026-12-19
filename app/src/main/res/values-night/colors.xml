@@ -1,29 +1,46 @@
 <resources>
-    <!-- Neutral surfaces (calm soft dark mode, not harsh black) -->
-    <color name="spd_bg">#10151B</color>
-    <color name="spd_surface">#19212A</color>
-    <color name="spd_surface_variant">#222C38</color>
-    <color name="spd_outline">#2D3947</color>
-    <color name="spd_ink">#ECF1F6</color>
-    <color name="spd_muted">#9AA8B8</color>
+    <!-- Neutral surfaces (deep obsidian-indigo dark mode, rich and clean) -->
+    <color name="spd_bg">#0B1120</color>
+    <color name="spd_surface">#141E33</color>
+    <color name="spd_surface_variant">#1D2A44</color>
+    <color name="spd_outline">#253553</color>
+    <color name="spd_ink">#F1F5F9</color>
+    <color name="spd_muted">#94A3B8</color>
 
     <!-- Primary brand -->
-    <color name="spd_primary">#7CB4FF</color>
-    <color name="spd_on_primary">#0B2545</color>
-    <color name="spd_primary_container">#1C3352</color>
+    <color name="spd_primary">#60A5FA</color>
+    <color name="spd_primary_deep">#2563EB</color>
+    <color name="spd_on_primary">#08203E</color>
+    <color name="spd_primary_container">#172B4D</color>
 
-    <!-- Semantic status colors -->
-    <color name="spd_safe">#58CFA4</color>
-    <color name="spd_on_safe">#072E20</color>
-    <color name="spd_safe_container">#133328</color>
+    <!-- Protected / Safe -->
+    <color name="spd_safe">#34D399</color>
+    <color name="spd_safe_start">#065F46</color>
+    <color name="spd_safe_end">#0D9488</color>
+    <color name="spd_on_safe">#052E22</color>
+    <color name="spd_safe_container">#0F2E28</color>
 
-    <color name="spd_amber">#F4BA58</color>
-    <color name="spd_on_amber">#3A2300</color>
-    <color name="spd_amber_container">#3A2A12</color>
+    <!-- Paused hero gradient -->
+    <color name="spd_slate_start">#1E293B</color>
+    <color name="spd_slate_end">#334155</color>
 
-    <color name="spd_red">#F28080</color>
-    <color name="spd_on_red">#410D0D</color>
-    <color name="spd_red_container">#3D1B1B</color>
+    <!-- Caution / Amber -->
+    <color name="spd_amber">#FBBF24</color>
+    <color name="spd_amber_start">#92400E</color>
+    <color name="spd_amber_end">#D97706</color>
+    <color name="spd_on_amber">#3B1F00</color>
+    <color name="spd_amber_container">#35250E</color>
+
+    <!-- Urgent / SOS -->
+    <color name="spd_red">#FB7185</color>
+    <color name="spd_red_start">#991B1B</color>
+    <color name="spd_red_end">#E11D48</color>
+    <color name="spd_on_red">#3B0A14</color>
+    <color name="spd_red_container">#381722</color>
+
+    <!-- Demo / Accent purple-indigo -->
+    <color name="spd_indigo">#A5B4FC</color>
+    <color name="spd_indigo_container">#1E234A</color>
 
     <color name="bg">@color/spd_bg</color>
     <color name="panel">@color/spd_surface</color>
