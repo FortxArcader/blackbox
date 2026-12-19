@@ -11,8 +11,9 @@ android {
         applicationId = "com.kavachcircle.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 3
-        versionName = "2.0"
+        val ciBuild = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
+        versionCode = (ciBuild ?: 0) + 10
+        versionName = if (ciBuild != null) "2.0.$ciBuild" else "2.0.0"
     }
 
     signingConfigs {

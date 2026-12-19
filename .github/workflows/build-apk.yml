@@ -40,8 +40,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete app --yes --cleanup-tag || true
-          gh release create app SPD.apk KavachCircle.apk \
-            --title "S.P.D (build ${{ github.run_number }})" \
+          TAG="v2.0.${{ github.run_number }}"
+          gh release delete "$TAG" --yes --cleanup-tag || true
+          gh release create "$TAG" SPD.apk KavachCircle.apk \
+            --title "S.P.D $TAG" \
             --notes "Install this same APK on both phones: the person to protect and the guardian. Android will ask you to allow installing apps from your browser; allow it once." \
             --latest
