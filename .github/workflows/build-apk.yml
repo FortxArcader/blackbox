@@ -1,4 +1,4 @@
-name: Build S.P.D APK
+name: Build BLACKBOX APK
 
 on:
   push:
@@ -23,26 +23,24 @@ jobs:
         with:
           gradle-version: "8.9"
 
-      - name: Build the APK
+      - name: Build release APK
         run: gradle assembleRelease --no-daemon --stacktrace
 
-      - name: Name the APK
-        run: |
-          cp app/build/outputs/apk/release/app-release.apk SPD.apk
-          cp SPD.apk KavachCircle.apk
+      - name: Package blackbox.apk
+        run: cp app/build/outputs/apk/release/app-release.apk blackbox.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: SPD-apk
-          path: SPD.apk
+          name: blackbox-apk
+          path: blackbox.apk
 
-      - name: Publish the download link
+      - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v2.0.${{ github.run_number }}"
+          TAG="v3.0.${{ github.run_number }}"
           gh release delete "$TAG" --yes --cleanup-tag || true
-          gh release create "$TAG" SPD.apk KavachCircle.apk \
-            --title "S.P.D $TAG" \
-            --notes "Install this same APK on both phones: the person to protect and the guardian. Android will ask you to allow installing apps from your browser; allow it once." \
+          gh release create "$TAG" blackbox.apk \
+            --title "BLACKBOX $TAG" \
+            --notes "AI-Powered Digital Evidence & Field Forensics Platform (Surakshit Bharat Innovation Challenge). Install blackbox.apk directly or track this repo in Obtainium." \
             --latest

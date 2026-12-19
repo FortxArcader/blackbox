@@ -12,8 +12,8 @@ android {
         minSdk = 26
         targetSdk = 34
         val ciBuild = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
-        versionCode = (ciBuild ?: 0) + 10
-        versionName = if (ciBuild != null) "2.0.$ciBuild" else "2.0.0"
+        versionCode = (ciBuild ?: 0) + 100
+        versionName = if (ciBuild != null) "3.0.$ciBuild" else "3.0.0"
     }
 
     signingConfigs {
