@@ -233,6 +233,30 @@ object ForensicsEngine {
             }
         }
 
+        // 9. Suspicious pasted SMS / phishing link detection
+        val scamRecs = fc.records.filter {
+            it.metadata["scam_hint"] == "true" || it.metadata.containsKey("link")
+        }
+        for (sr in scamRecs) {
+            val hasLink = sr.metadata.containsKey("link")
+            fresh.add(
+                Finding(
+                    id = nextId(),
+                    type = "SCAM_TEXT",
+                    title = if (hasLink) "Suspicious link in message" else "Scam wording detected in message",
+                    explanation = if (hasLink)
+                        "Message ${sr.id} contains a link (${sr.metadata["link"]}). Do not open directly; check in a sandbox."
+                    else
+                        "Message ${sr.id} uses pressure/authority scam keywords (e.g., CBI, police, AnyDesk, KYC, digital arrest).",
+                    confidencePct = if (hasLink && sr.metadata["scam_hint"] == "true") 86 else 68,
+                    level = if (hasLink && sr.metadata["scam_hint"] == "true") ConfidenceLevel.HIGH else ConfidenceLevel.MEDIUM,
+                    citedIds = listOf(sr.id),
+                    uncertaintyNote = "Keyword check can flag legitimate bank warnings too — confirm sender header.",
+                    expectedGroundTruth = "TRUE_ISSUE"
+                )
+            )
+        }
+
         // Preserve any previous human review notes/decisions
         for (f in fresh) {
             val key = "${f.type}:${f.citedIds.sorted().joinToString(",")}"
@@ -300,6 +324,80 @@ object ForensicsEngine {
             )
         }
         return out
+    }
+
+    /**
+     * Smart SMS / WhatsApp text parser: paste ANY raw message and BLACKBOX extracts amounts,
+     * phone numbers, UPI IDs, links, OTPs & Ref numbers, then locks it with SHA-256 chain.
+     */
+    fun parsePastedText(
+        existingRecords: List<EvidenceRecord>,
+        rawText: String
+    ): EvidenceRecord {
+        val clean = rawText.trim()
+        val lower = clean.lowercase()
+        val amount = Regex("(?:rs\\.?|inr|₹)\\s*([0-9][0-9,]*(?:\\.\\d{1,2})?)", RegexOption.IGNORE_CASE)
+            .find(clean)?.groupValues?.get(1)
+        val upi = Regex("[a-zA-Z0-9._-]{2,}@[a-zA-Z]{2,}").find(clean)?.value
+        val link = Regex("https?://\\S+|www\\.\\S+", RegexOption.IGNORE_CASE).find(clean)?.value
+        val phone = Regex("(?:\\+91[\\s-]?)?[6-9]\\d{9}").find(clean)?.value
+        val ref = Regex("(?:ref|utr|txn)[\\s#:.-]*([a-zA-Z0-9]{5,})", RegexOption.IGNORE_CASE)
+            .find(clean)?.groupValues?.get(1)
+        val hasOtp = lower.contains("otp") || lower.contains("verification code")
+        val hasDebit = lower.contains("debited") || lower.contains("sent") || lower.contains("paid") || lower.contains("transfer")
+        val isScamHint = listOf("anydesk", "digital arrest", "cbi", "police", "customs", "kyc expired", "blocked", "urgent", "apk")
+            .any { lower.contains(it) }
+
+        val extracted = buildList {
+            if (amount != null) add("Amount: ₹$amount")
+            if (upi != null) add("UPI: $upi")
+            if (phone != null) add("Phone: $phone")
+            if (ref != null) add("Ref: $ref")
+            if (link != null) add("Link: $link")
+        }
+        val title = when {
+            hasDebit && amount != null -> "Payment message (₹$amount)"
+            hasOtp -> "OTP message pasted"
+            link != null -> "Message with link detected"
+            isScamHint -> "Suspicious call/SMS text"
+            else -> clean.take(40) + if (clean.length > 40) "…" else ""
+        }
+        val detail = if (extracted.isNotEmpty()) extracted.joinToString(" · ")
+        else "Manually pasted message preserved as original copy."
+
+        val prev = existingRecords.lastOrNull()?.sha256 ?: "GENESIS"
+        val nextNum = existingRecords.count { it.source == EvidenceSource.DOC_SMS } + 1
+        val id = "D-${nextNum.toString().padStart(2, '0')}"
+        val ts = extractTimestampMs(clean).let { if (it > 0L) it else System.currentTimeMillis() }
+        val fileName = "pasted_messages.txt"
+        val hash = CryptoUtils.chainHash(prev, id, fileName, clean)
+
+        val meta = HashMap<String, String>()
+        if (hasOtp) meta["tag"] = "OTP"
+        if (hasDebit) meta["tag"] = "DEBIT"
+        if (amount != null) meta["amount"] = amount.replace(",", "")
+        if (lower.contains("anydesk") || lower.contains("teamviewer")) meta["tag"] = "REMOTE_APP"
+        if (lower.contains("paytm") || lower.contains("phonepe") || lower.contains("gpay")) meta["tag"] = "PAYMENT_APP"
+        if (link != null) meta["link"] = link
+        if (phone != null) meta["phone"] = phone
+        if (upi != null) meta["upi"] = upi
+        if (isScamHint) meta["scam_hint"] = "true"
+
+        return EvidenceRecord(
+            id = id,
+            source = EvidenceSource.DOC_SMS,
+            sourceFile = fileName,
+            sourceLine = nextNum,
+            timestampUtcMs = ts,
+            originalTimezone = "IST",
+            rawTimeText = formatFull(ts, false),
+            title = title,
+            detail = detail,
+            rawPayload = clean,
+            sha256 = hash,
+            prevHash = prev,
+            metadata = meta
+        )
     }
 
     /** Computes honest benchmark metrics across loaded synthetic cases. */

@@ -188,13 +188,13 @@ object AiEngine {
     }
 
     private fun buildSystemPrompt(): String =
-        "You are BLACKBOX, an AI digital-evidence assistant for investigators in India. " +
+        "You are BLACKBOX, an AI helper for police and digital-evidence investigators. " +
             "Rules:\n" +
-            "1. Answer ONLY using the preserved evidence records and deterministic findings provided.\n" +
+            "1. Answer ONLY using the preserved evidence records and findings provided.\n" +
             "2. ALWAYS cite exact record IDs in square brackets, e.g. [P-01], [D-02], [I-01].\n" +
             "3. If something is NOT present in the evidence, reply clearly: \"Not found in preserved evidence.\"\n" +
-            "4. Explicitly state uncertainty, weak GPS signals, or possible false alarms.\n" +
-            "5. Never accuse a person of guilt; stay factual, concise (max 6 short bullets), and easy to verify."
+            "4. Clearly mention uncertainty or possible false alarms.\n" +
+            "5. Stay factual, simple plain English (no heavy jargon), short (max 5 bullet points), and never accuse anyone of guilt."
 
     private fun buildCaseContext(fc: ForensicCase): String = buildString {
         append("CASE: ${fc.code} — ${fc.title}\n")
